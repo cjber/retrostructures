@@ -22,10 +22,10 @@ Requires Minecraft 1.20.1, Fabric Loader 0.20.1 or newer, and Fabric API. Downlo
    /retrostructures list
    ```
 
-3. Place a structure around you. Radius is in chunks, defaults to 8 and can be 0 to 32:
+3. Place a structure around you. Radius is in chunks, defaults to 8 and can be 0 to 32. Replace `minecraft:village_plains` with an ID from the list:
 
    ```
-   /retrostructures run <structure> 4
+   /retrostructures run minecraft:village_plains 4
    ```
 
 4. Check what has been recorded in the world:
