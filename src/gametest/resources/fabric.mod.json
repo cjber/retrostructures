@@ -1,0 +1,15 @@
+{
+	"schemaVersion": 1,
+	"id": "retrostructures-gametest",
+	"version": "1.0.0",
+	"name": "Retrostructures Game Tests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": [
+			"dev.cjber.retrostructures.gametest.RetrostructuresGameTest"
+		]
+	},
+	"depends": {
+		"retrostructures": "*"
+	}
+}

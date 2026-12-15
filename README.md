@@ -1,11 +1,60 @@
 # Retrostructures
 
-Adds a server command that places registered structures, including structures from mods and datapacks, into Minecraft 1.20.1 chunks that were already generated before those structures existed. It works with any structure in the game registry, such as dungeons, villages and modded loot structures.
+Retrostructures places dungeons, structures and loot from mods and datapacks into chunks that were already generated in Minecraft 1.20.1. It is for Fabric players who add a structure mod to an existing world and want its structures to appear nearby instead of only in newly explored land.
+
+[![CI](https://github.com/cjber/retrostructures/actions/workflows/ci.yml/badge.svg)](https://github.com/cjber/retrostructures/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/cjber/retrostructures)](https://github.com/cjber/retrostructures/releases)
+
+![A plains village placed retroactively into an existing flat world](docs/screenshots/retrostructures.png)
+
+![The Retrostructures command result in the chat log](docs/screenshots/command-feedback.png)
 
 ## Install
 
-Requires Minecraft 1.20.1, Fabric Loader and Fabric API. Put the jar in the world's `mods` folder on the server and on clients.
+Requires Minecraft 1.20.1, Fabric Loader 0.20.1 or newer, and Fabric API. Download the jar from [Releases](https://github.com/cjber/retrostructures/releases) and put it in the world's `mods` folder (or the server's `mods` folder).
 
-## Use
+## Quick start
 
-Run `/retrostructures` in game. See the command help for selecting structure IDs, a center and a radius.
+1. Enter the world where you want new structures, with operator permission (in singleplayer, enable cheats).
+2. List the structures that can be placed in this dimension:
+
+   ```
+   /retrostructures list
+   ```
+
+3. Place a structure around you. Radius is in chunks, defaults to 8 and can be 0 to 32. Replace `minecraft:village_plains` with an ID from the list:
+
+   ```
+   /retrostructures run minecraft:village_plains 4
+   ```
+
+4. Check what has been recorded in the world:
+
+   ```
+   /retrostructures status
+   ```
+
+`/retrostructures run all 4` tries every structure registered in the current dimension. `/retrostructures` alone shows the command help.
+
+## How it works
+
+Retrostructures uses the game's structure and structure set registries, so structures from any mod data pack, such as Apotheosis dungeons, are found by ID without a hardcoded list. For each chunk in the radius where a structure set starts, it reads the set's placement rules, biome check, random variant choice and structure pieces, writes the start into the existing chunk, adds structure references and places blocks, block entities and loot. A saved record of completed placements plus the chunk's own structure start prevents duplicate placement on later runs.
+
+## Limits
+
+- Chunks must already be generated and loaded. The command skips unloaded chunks and structures whose footprint crosses into unloaded chunks instead of generating new terrain.
+- A structure ID must belong to a structure set with a placement rule to be placeable.
+- Structure blocks replace existing blocks in their footprint, so back up a world before running the command broadly.
+- The command needs permission level 2 (operator or cheats).
+
+## Development
+
+See [AGENTS.md](AGENTS.md) for build, test and release commands. Development docs cover the Fabric setup in [docs/curseforge.md](docs/curseforge.md), and the Minecraft mod is built from the [Fabric example template](https://fabricmc.net/develop/template/).
+
+## Contributing and security
+
+Read [CONTRIBUTING](https://github.com/cjber/.github/blob/main/CONTRIBUTING.md) before opening a pull request, and report vulnerabilities privately as described in [SECURITY](https://github.com/cjber/.github/blob/main/SECURITY.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
