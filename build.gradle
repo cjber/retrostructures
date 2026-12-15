@@ -43,6 +43,14 @@ loom {
 	}
 }
 
+tasks.register("cleanGametestWorld", Delete) {
+	delete layout.buildDirectory.dir("gametest/world")
+}
+
+tasks.named("runGametest") {
+	dependsOn("cleanGametestWorld")
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings "net.fabricmc:yarn:${project.minecraft_version}+${project.yarn_build}:v2"

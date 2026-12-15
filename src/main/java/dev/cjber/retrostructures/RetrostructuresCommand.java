@@ -13,10 +13,8 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import org.jetbrains.annotations.Nullable;
 
-import net.minecraft.command.CommandRegistryAccess;
-import net.minecraft.command.argument.RegistryEntryArgumentType;
+import net.minecraft.command.argument.RegistryKeyArgumentType;
 import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.world.ServerWorld;
@@ -24,7 +22,6 @@ import net.minecraft.structure.StructureSet;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.gen.structure.Structure;
 
 public final class RetrostructuresCommand {
 	private static final SimpleCommandExceptionType NO_STRUCTURE_SET = new SimpleCommandExceptionType(
@@ -34,7 +31,7 @@ public final class RetrostructuresCommand {
 	private RetrostructuresCommand() {
 	}
 
-	public static void register(CommandDispatcher<ServerCommandSource> dispatcher, CommandRegistryAccess registryAccess) {
+	public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
 		LiteralCommandNode<ServerCommandSource> root = dispatcher.register(
 				CommandManager.literal("retrostructures")
 						.requires(source -> source.hasPermissionLevel(2))
@@ -48,7 +45,7 @@ public final class RetrostructuresCommand {
 										.executes(context -> run(context, null, StructureRetrogen.DEFAULT_RADIUS))
 										.then(CommandManager.argument("radius", IntegerArgumentType.integer(0, StructureRetrogen.MAX_RADIUS))
 												.executes(context -> run(context, null, IntegerArgumentType.getInteger(context, "radius")))))
-								.then(CommandManager.argument("structure", RegistryEntryArgumentType.registryEntry(registryAccess, RegistryKeys.STRUCTURE))
+								.then(CommandManager.argument("structure", RegistryKeyArgumentType.registryKey(RegistryKeys.STRUCTURE))
 										.executes(context -> run(context, structureId(context), StructureRetrogen.DEFAULT_RADIUS))
 										.then(CommandManager.argument("radius", IntegerArgumentType.integer(0, StructureRetrogen.MAX_RADIUS))
 												.executes(context -> run(context, structureId(context), IntegerArgumentType.getInteger(context, "radius"))))))
@@ -69,8 +66,12 @@ public final class RetrostructuresCommand {
 
 	private static int list(CommandContext<ServerCommandSource> context) {
 		ServerCommandSource source = context.getSource();
+		ServerWorld world = source.getWorld();
 		Set<String> ids = new TreeSet<>();
-		for (var setEntry : source.getWorld().getChunkManager().getStructurePlacementCalculator().getStructureSets()) {
+		for (var setEntry : world.getRegistryManager().get(RegistryKeys.STRUCTURE_SET).streamEntries().toList()) {
+			if (!hasValidBiome(setEntry.value(), world)) {
+				continue;
+			}
 			for (StructureSet.WeightedEntry entry : setEntry.value().structures()) {
 				entry.structure().getKey().ifPresent(key -> ids.add(key.getValue().toString()));
 			}
@@ -92,8 +93,7 @@ public final class RetrostructuresCommand {
 	}
 
 	private static Identifier structureId(CommandContext<ServerCommandSource> context) throws CommandSyntaxException {
-		RegistryEntry.Reference<Structure> entry = RegistryEntryArgumentType.getStructure(context, "structure");
-		return entry.registryKey().getValue();
+		return RegistryKeyArgumentType.getStructureEntry(context, "structure").registryKey().getValue();
 	}
 
 	private static int run(CommandContext<ServerCommandSource> context, @Nullable Identifier target, int radius) throws CommandSyntaxException {
@@ -133,11 +133,21 @@ public final class RetrostructuresCommand {
 	}
 
 	private static boolean hasStructureSet(ServerWorld world, Identifier target) {
-		for (var setEntry : world.getChunkManager().getStructurePlacementCalculator().getStructureSets()) {
+		for (var setEntry : world.getRegistryManager().get(RegistryKeys.STRUCTURE_SET).streamEntries().toList()) {
 			for (StructureSet.WeightedEntry entry : setEntry.value().structures()) {
 				if (entry.structure().getKey().map(key -> key.getValue().equals(target)).orElse(false)) {
 					return true;
 				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasValidBiome(StructureSet set, ServerWorld world) {
+		var biomes = world.getChunkManager().getChunkGenerator().getBiomeSource().getBiomes();
+		for (StructureSet.WeightedEntry entry : set.structures()) {
+			if (entry.structure().value().getValidBiomes().stream().anyMatch(biomes::contains)) {
+				return true;
 			}
 		}
 		return false;

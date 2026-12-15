@@ -80,7 +80,8 @@ public final class StructureRetrogen {
 		List<SetCandidate> candidates = new ArrayList<>();
 		boolean matchedTarget = false;
 
-		for (RegistryEntry<StructureSet> setEntry : placementCalculator.getStructureSets()) {
+		Registry<StructureSet> structureSetRegistry = registryManager.get(RegistryKeys.STRUCTURE_SET);
+		for (RegistryEntry<StructureSet> setEntry : structureSetRegistry.streamEntries().toList()) {
 			StructureSet set = setEntry.value();
 			List<StructureSet.WeightedEntry> entries = new ArrayList<>();
 			Set<Structure> setStructures = new HashSet<>();

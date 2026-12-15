@@ -9,6 +9,6 @@ public final class Retrostructures implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-				RetrostructuresCommand.register(dispatcher, registryAccess));
+				RetrostructuresCommand.register(dispatcher));
 	}
 }
