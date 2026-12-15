@@ -1,0 +1,28 @@
+{
+	"schemaVersion": 1,
+	"id": "retrostructures",
+	"version": "${version}",
+	"name": "Retrostructures",
+	"description": "Places registered structures from mods and datapacks into chunks that were already generated.",
+	"authors": [
+		"cjber"
+	],
+	"contact": {
+		"homepage": "https://github.com/cjber/retrostructures",
+		"sources": "https://github.com/cjber/retrostructures/issues"
+	},
+	"license": "MIT",
+	"icon": "assets/retrostructures/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.cjber.retrostructures.Retrostructures"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.20.1",
+		"java": ">=17",
+		"fabric-api": "*"
+	}
+}
