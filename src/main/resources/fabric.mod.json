@@ -17,6 +17,9 @@
 	"entrypoints": {
 		"main": [
 			"dev.cjber.retrostructures.Retrostructures"
+		],
+		"client": [
+			"dev.cjber.retrostructures.client.ScreenshotCapture"
 		]
 	},
 	"depends": {
