@@ -19,13 +19,19 @@ import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.structure.StructureSet;
+import net.minecraft.text.ClickEvent;
+import net.minecraft.text.HoverEvent;
+import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 
+import dev.cjber.retrostructures.config.RetrostructuresConfig;
+
 public final class RetrostructuresCommand {
 	private static final SimpleCommandExceptionType NO_STRUCTURE_SET = new SimpleCommandExceptionType(
-			Text.literal("That structure is not part of any structure set in this world, so it cannot generate naturally.")
+			Text.translatable("commands.retrostructures.error.no_structure_set")
 	);
 
 	private RetrostructuresCommand() {
@@ -37,18 +43,31 @@ public final class RetrostructuresCommand {
 						.requires(source -> source.hasPermissionLevel(2))
 						.executes(RetrostructuresCommand::showHelp)
 						.then(CommandManager.literal("list")
-								.executes(RetrostructuresCommand::list))
+								.executes(context -> list(context, 1))
+								.then(CommandManager.argument("page", IntegerArgumentType.integer(1))
+										.executes(context -> list(context, IntegerArgumentType.getInteger(context, "page")))))
 						.then(CommandManager.literal("status")
 								.executes(RetrostructuresCommand::status))
+						.then(CommandManager.literal("reload")
+								.executes(RetrostructuresCommand::reload))
 						.then(CommandManager.literal("run")
 								.then(CommandManager.literal("all")
-										.executes(context -> run(context, null, StructureRetrogen.DEFAULT_RADIUS))
+										.executes(context -> run(context, null, Retrostructures.config().defaultRadius(), false))
 										.then(CommandManager.argument("radius", IntegerArgumentType.integer(0, StructureRetrogen.MAX_RADIUS))
-												.executes(context -> run(context, null, IntegerArgumentType.getInteger(context, "radius")))))
+												.executes(context -> run(context, null, IntegerArgumentType.getInteger(context, "radius"), false))))
 								.then(CommandManager.argument("structure", RegistryKeyArgumentType.registryKey(RegistryKeys.STRUCTURE))
-										.executes(context -> run(context, structureId(context), StructureRetrogen.DEFAULT_RADIUS))
+										.executes(context -> run(context, structureId(context), Retrostructures.config().defaultRadius(), false))
 										.then(CommandManager.argument("radius", IntegerArgumentType.integer(0, StructureRetrogen.MAX_RADIUS))
-												.executes(context -> run(context, structureId(context), IntegerArgumentType.getInteger(context, "radius"))))))
+												.executes(context -> run(context, structureId(context), IntegerArgumentType.getInteger(context, "radius"), false)))))
+						.then(CommandManager.literal("preview")
+								.then(CommandManager.literal("all")
+										.executes(context -> run(context, null, Retrostructures.config().defaultRadius(), true))
+										.then(CommandManager.argument("radius", IntegerArgumentType.integer(0, StructureRetrogen.MAX_RADIUS))
+												.executes(context -> run(context, null, IntegerArgumentType.getInteger(context, "radius"), true))))
+								.then(CommandManager.argument("structure", RegistryKeyArgumentType.registryKey(RegistryKeys.STRUCTURE))
+										.executes(context -> run(context, structureId(context), Retrostructures.config().defaultRadius(), true))
+										.then(CommandManager.argument("radius", IntegerArgumentType.integer(0, StructureRetrogen.MAX_RADIUS))
+												.executes(context -> run(context, structureId(context), IntegerArgumentType.getInteger(context, "radius"), true)))))
 		);
 
 		dispatcher.register(CommandManager.literal("retrogen").requires(source -> source.hasPermissionLevel(2)).redirect(root));
@@ -56,80 +75,134 @@ public final class RetrostructuresCommand {
 
 	private static int showHelp(CommandContext<ServerCommandSource> context) {
 		ServerCommandSource source = context.getSource();
-		source.sendFeedback(() -> Text.literal("Retrostructures places structures into already generated chunks."), false);
-		source.sendFeedback(() -> Text.literal("/retrostructures list - list structure IDs that can be placed"), false);
-		source.sendFeedback(() -> Text.literal("/retrostructures run <structure> [radius] - place one structure around you (default radius " + StructureRetrogen.DEFAULT_RADIUS + " chunks, max " + StructureRetrogen.MAX_RADIUS + ")"), false);
-		source.sendFeedback(() -> Text.literal("/retrostructures run all [radius] - place every structure around you"), false);
-		source.sendFeedback(() -> Text.literal("/retrostructures status - show how many placements are recorded"), false);
+		RetrostructuresConfig config = Retrostructures.config();
+		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.title"), false);
+		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.list"), false);
+		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.run", config.defaultRadius(), config.maxRadius()), false);
+		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.preview", config.defaultRadius(), config.maxRadius()), false);
+		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.status"), false);
+		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.reload"), false);
 		return 1;
 	}
 
-	private static int list(CommandContext<ServerCommandSource> context) {
+	private static int list(CommandContext<ServerCommandSource> context, int page) throws CommandSyntaxException {
 		ServerCommandSource source = context.getSource();
 		ServerWorld world = source.getWorld();
+		RetrostructuresConfig config = Retrostructures.config();
 		Set<String> ids = new TreeSet<>();
 		for (var setEntry : world.getRegistryManager().get(RegistryKeys.STRUCTURE_SET).streamEntries().toList()) {
 			if (!hasValidBiome(setEntry.value(), world)) {
 				continue;
 			}
 			for (StructureSet.WeightedEntry entry : setEntry.value().structures()) {
-				entry.structure().getKey().ifPresent(key -> ids.add(key.getValue().toString()));
+				entry.structure().getKey().ifPresent(key -> {
+					String id = key.getValue().toString();
+					if (!config.isDisabled(id)) {
+						ids.add(id);
+					}
+				});
 			}
 		}
 		if (ids.isEmpty()) {
-			source.sendFeedback(() -> Text.literal("No placeable structures are loaded."), false);
+			source.sendFeedback(() -> Text.translatable("commands.retrostructures.list.empty"), false);
 			return 0;
 		}
-		String joined = String.join(", ", ids);
-		source.sendFeedback(() -> Text.literal("Placeable structures (" + ids.size() + "): " + joined), false);
-		return ids.size();
+		List<String> all = new ArrayList<>(ids);
+		int pages = ListPage.pageCount(all.size(), ListPage.DEFAULT_PAGE_SIZE);
+		if (page > pages) {
+			throw new SimpleCommandExceptionType(
+					Text.translatable("commands.retrostructures.error.page_out_of_range", page, pages)).create();
+		}
+		List<String> shown = ListPage.slice(all, page, ListPage.DEFAULT_PAGE_SIZE);
+		source.sendFeedback(() -> Text.translatable("commands.retrostructures.list.header", all.size(), page, pages), false);
+		int runRadius = config.defaultRadius();
+		for (String id : shown) {
+			MutableText line = Text.literal(id).formatted(Formatting.GREEN).styled(style -> style
+					.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/retrostructures run " + id + " " + runRadius))
+					.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Text.translatable("commands.retrostructures.list.hover"))));
+			source.sendFeedback(() -> line, false);
+		}
+		return all.size();
 	}
 
 	private static int status(CommandContext<ServerCommandSource> context) {
 		ServerCommandSource source = context.getSource();
 		int count = PlacedStructures.get(source.getWorld()).size();
-		source.sendFeedback(() -> Text.literal("Recorded placements in this world: " + count), false);
+		source.sendFeedback(() -> Text.translatable("commands.retrostructures.status", count), false);
 		return count;
+	}
+
+	private static int reload(CommandContext<ServerCommandSource> context) {
+		ServerCommandSource source = context.getSource();
+		RetrostructuresConfig config = Retrostructures.reloadConfig();
+		int defaultRadius = config.defaultRadius();
+		int maxRadius = config.maxRadius();
+		int disabled = config.disabledStructures().size();
+		int maxPlacements = config.maxPlacementsPerRun();
+		source.sendFeedback(() -> Text.translatable(
+				"commands.retrostructures.reload.success", "retrostructures.json", defaultRadius, maxRadius, disabled, maxPlacements), false);
+		return 1;
 	}
 
 	private static Identifier structureId(CommandContext<ServerCommandSource> context) throws CommandSyntaxException {
 		return RegistryKeyArgumentType.getStructureEntry(context, "structure").registryKey().getValue();
 	}
 
-	private static int run(CommandContext<ServerCommandSource> context, @Nullable Identifier target, int radius) throws CommandSyntaxException {
+	private static int run(CommandContext<ServerCommandSource> context, @Nullable Identifier target, int radius, boolean preview) throws CommandSyntaxException {
 		ServerCommandSource source = context.getSource();
 		ServerWorld world = source.getWorld();
+		RetrostructuresConfig config = Retrostructures.config();
+		if (radius > config.maxRadius()) {
+			throw new SimpleCommandExceptionType(
+					Text.translatable("commands.retrostructures.error.radius_too_large", radius, config.maxRadius())).create();
+		}
+		if (target != null && config.isDisabled(target.toString())) {
+			throw new SimpleCommandExceptionType(
+					Text.translatable("commands.retrostructures.error.disabled_structure", target.toString())).create();
+		}
 		BlockPos center = BlockPos.ofFloored(source.getPosition());
-		StructureRetrogen.Result result = StructureRetrogen.run(world, target, radius, center);
+		StructureRetrogen.Result result = StructureRetrogen.run(world, target, radius, center, preview);
 
 		if (target != null && result.placed() == 0 && result.alreadyRecorded() == 0 && result.existingStarts() == 0
-				&& result.unloadedChunks() == 0 && result.incomplete() == 0) {
+				&& result.unloadedChunks() == 0 && result.incomplete() == 0 && result.overlaps() == 0) {
 			// Distinguish "no structure set" from "structure set matched but nothing placed" by checking the sets.
 			if (!hasStructureSet(world, target)) {
 				throw NO_STRUCTURE_SET.create();
 			}
 		}
 
-		String what = target == null ? "all structures" : target.toString();
-		source.sendFeedback(() -> Text.literal(
-				"Retrostructures for " + what + " in radius " + radius + ": placed " + result.placed()
-						+ ", already recorded " + result.alreadyRecorded()
-						+ ", existing starts " + result.existingStarts()
-						+ ", partial structures skipped " + result.incomplete()
-						+ ", unloaded chunks skipped " + result.unloadedChunks() + "."
+		Text what = target == null
+				? Text.translatable("commands.retrostructures.target.all")
+				: Text.literal(target.toString());
+		int placed = result.placed();
+		int already = result.alreadyRecorded();
+		int existing = result.existingStarts();
+		int incomplete = result.incomplete();
+		int overlaps = result.overlaps();
+		int unloaded = result.unloadedChunks();
+		source.sendFeedback(() -> Text.translatable(
+				preview ? "commands.retrostructures.preview.summary" : "commands.retrostructures.run.summary",
+				what, radius, placed, already, existing, incomplete, overlaps, unloaded
 		), true);
+
+		if (result.limitReached()) {
+			int limit = config.maxPlacementsPerRun();
+			source.sendFeedback(() -> Text.translatable("commands.retrostructures.limit_reached", limit), false);
+		}
 
 		if (!result.placedNames().isEmpty()) {
 			List<String> shown = new ArrayList<>(result.placedNames().subList(0, Math.min(8, result.placedNames().size())));
 			String names = String.join("; ", shown);
-			if (result.placedNames().size() > shown.size()) {
-				names += "; and " + (result.placedNames().size() - shown.size()) + " more";
-			}
-			final String placedSummary = names;
-			source.sendFeedback(() -> Text.literal("Placed: " + placedSummary), false);
+			int more = result.placedNames().size() - shown.size();
+			Text namesText = more > 0
+					? Text.literal(names + "; ").append(Text.translatable("commands.retrostructures.more", more))
+					: Text.literal(names);
+			source.sendFeedback(() -> Text.translatable(
+					preview ? "commands.retrostructures.names.preview" : "commands.retrostructures.names.placed",
+					namesText), false);
 		}
 
-		return result.placed();
+		return placed;
 	}
 
 	private static boolean hasStructureSet(ServerWorld world, Identifier target) {

@@ -38,6 +38,8 @@ import net.minecraft.world.gen.chunk.placement.StructurePlacementCalculator;
 import net.minecraft.world.gen.noise.NoiseConfig;
 import net.minecraft.world.gen.structure.Structure;
 
+import dev.cjber.retrostructures.config.RetrostructuresConfig;
+
 /**
  * Places structure starts and their blocks into chunks that already exist.
  * Placement rules, biome checks, weighted structure-set choices and loot come
@@ -45,7 +47,6 @@ import net.minecraft.world.gen.structure.Structure;
  * datapack work without naming them here.
  */
 public final class StructureRetrogen {
-	public static final int DEFAULT_RADIUS = 8;
 	public static final int MAX_RADIUS = 32;
 
 	private StructureRetrogen() {
@@ -57,6 +58,9 @@ public final class StructureRetrogen {
 			int existingStarts,
 			int unloadedChunks,
 			int incomplete,
+			int overlaps,
+			boolean limitReached,
+			boolean preview,
 			List<String> placedNames) {
 	}
 
@@ -67,6 +71,15 @@ public final class StructureRetrogen {
 	}
 
 	public static Result run(ServerWorld world, @Nullable Identifier target, int radius, BlockPos center) {
+		return run(world, target, radius, center, false);
+	}
+
+	/**
+	 * Scans the loaded chunks around {@code center}. When {@code preview} is true it
+	 * computes the same placements without writing starts, references, blocks, loot or
+	 * placement records.
+	 */
+	public static Result run(ServerWorld world, @Nullable Identifier target, int radius, BlockPos center, boolean preview) {
 		ServerChunkManager chunkManager = world.getChunkManager();
 		ChunkGenerator generator = chunkManager.getChunkGenerator();
 		StructurePlacementCalculator placementCalculator = chunkManager.getStructurePlacementCalculator();
@@ -76,6 +89,8 @@ public final class StructureRetrogen {
 		DynamicRegistryManager registryManager = world.getRegistryManager();
 		Registry<Structure> structureRegistry = registryManager.get(RegistryKeys.STRUCTURE);
 		PlacedStructures placed = PlacedStructures.get(world);
+		RetrostructuresConfig config = Retrostructures.config();
+		int maxPlacements = config.maxPlacementsPerRun();
 
 		List<SetCandidate> candidates = new ArrayList<>();
 		boolean matchedTarget = false;
@@ -89,14 +104,19 @@ public final class StructureRetrogen {
 			for (StructureSet.WeightedEntry entry : set.structures()) {
 				Structure structure = entry.structure().value();
 				setStructures.add(structure);
+				RegistryKey<Structure> key = entry.structure().getKey().orElse(null);
+				if (key == null) {
+					continue;
+				}
+				Identifier structureId = key.getValue();
+				if (config.isDisabled(structureId.toString())) {
+					continue;
+				}
 				if (target == null) {
 					entries.add(entry);
-				} else {
-					var key = entry.structure().getKey();
-					if (key.isPresent() && key.get().getValue().equals(target)) {
-						entries.add(entry);
-						matchedTarget = true;
-					}
+				} else if (structureId.equals(target)) {
+					entries.add(entry);
+					matchedTarget = true;
 				}
 			}
 
@@ -106,7 +126,7 @@ public final class StructureRetrogen {
 		}
 
 		if (target != null && !matchedTarget) {
-			return new Result(0, 0, 0, 0, 0, List.of());
+			return new Result(0, 0, 0, 0, 0, 0, false, preview, List.of());
 		}
 
 		int placedCount = 0;
@@ -114,9 +134,12 @@ public final class StructureRetrogen {
 		int existingStarts = 0;
 		int unloadedChunks = 0;
 		int incomplete = 0;
+		int overlaps = 0;
+		boolean limitReached = false;
 		List<String> placedNames = new ArrayList<>();
 		ChunkPos centerChunk = new ChunkPos(center);
 
+		scan:
 		for (int dx = -radius; dx <= radius; dx++) {
 			for (int dz = -radius; dz <= radius; dz++) {
 				if (dx * dx + dz * dz > radius * radius) {
@@ -233,49 +256,93 @@ public final class StructureRetrogen {
 							break;
 						}
 
-						accessor.setStructureStart(sectionPos, structure, start, chunk);
+						if (overlapsExistingStart(chunkManager, coveredChunks, box)) {
+							overlaps++;
+							break;
+						}
 
-						for (int i = 0; i < positions.size(); i++) {
-							ChunkPos coveredPos = positions.get(i);
-							if (Math.abs(coveredPos.x - chunkX) <= 8 && Math.abs(coveredPos.z - chunkZ) <= 8) {
-								coveredChunks.get(i).addStructureReference(structure, chunkPos.toLong());
+						if (!preview) {
+							accessor.setStructureStart(sectionPos, structure, start, chunk);
+
+							for (int i = 0; i < positions.size(); i++) {
+								ChunkPos coveredPos = positions.get(i);
+								if (Math.abs(coveredPos.x - chunkX) <= 8 && Math.abs(coveredPos.z - chunkZ) <= 8) {
+									coveredChunks.get(i).addStructureReference(structure, chunkPos.toLong());
+								}
 							}
+
+							int featureIndex = featureStepIndex(structureRegistry, structure);
+							int stepOrdinal = structure.getFeatureGenerationStep().ordinal();
+							StructureWorldAccess worldAccess = world;
+
+							for (int i = 0; i < positions.size(); i++) {
+								ChunkPos coveredPos = positions.get(i);
+								ChunkRandom placeRandom = new ChunkRandom(new CheckedRandom(0));
+								long populationSeed = placeRandom.setPopulationSeed(
+										world.getSeed(),
+										coveredPos.getStartX(),
+										coveredPos.getStartZ()
+								);
+								placeRandom.setDecoratorSeed(populationSeed, featureIndex, stepOrdinal);
+								BlockBox chunkBox = new BlockBox(
+										coveredPos.getStartX(),
+										world.getBottomY() + 1,
+										coveredPos.getStartZ(),
+										coveredPos.getEndX(),
+										world.getTopY() - 1,
+										coveredPos.getEndZ()
+								);
+								start.place(worldAccess, accessor, generator, placeRandom, chunkBox, coveredPos);
+							}
+
+							placed.record(recordKey);
 						}
 
-						int featureIndex = featureStepIndex(structureRegistry, structure);
-						int stepOrdinal = structure.getFeatureGenerationStep().ordinal();
-						StructureWorldAccess worldAccess = world;
-
-						for (int i = 0; i < positions.size(); i++) {
-							ChunkPos coveredPos = positions.get(i);
-							ChunkRandom placeRandom = new ChunkRandom(new CheckedRandom(0));
-							long populationSeed = placeRandom.setPopulationSeed(
-									world.getSeed(),
-									coveredPos.getStartX(),
-									coveredPos.getStartZ()
-							);
-							placeRandom.setDecoratorSeed(populationSeed, featureIndex, stepOrdinal);
-							BlockBox chunkBox = new BlockBox(
-									coveredPos.getStartX(),
-									world.getBottomY() + 1,
-									coveredPos.getStartZ(),
-									coveredPos.getEndX(),
-									world.getTopY() - 1,
-									coveredPos.getEndZ()
-							);
-							start.place(worldAccess, accessor, generator, placeRandom, chunkBox, coveredPos);
-						}
-
-						placed.record(recordKey);
 						placedCount++;
 						placedNames.add(structureId + " at " + chunkX + ", " + chunkZ);
+						if (maxPlacements > 0 && placedCount >= maxPlacements) {
+							limitReached = true;
+							break scan;
+						}
 						break;
 					}
 				}
 			}
 		}
 
-		return new Result(placedCount, alreadyRecorded, existingStarts, unloadedChunks, incomplete, placedNames);
+		return new Result(
+				placedCount, alreadyRecorded, existingStarts, unloadedChunks, incomplete, overlaps,
+				limitReached, preview, placedNames);
+	}
+
+	private static boolean overlapsExistingStart(
+			ServerChunkManager chunkManager, List<Chunk> coveredChunks, BlockBox box) {
+		for (Chunk covered : coveredChunks) {
+			for (StructureStart existing : covered.getStructureStarts().values()) {
+				if (existing.hasChildren() && existing.getBoundingBox().intersects(box)) {
+					return true;
+				}
+			}
+			for (var reference : covered.getStructureReferences().entrySet()) {
+				var iterator = reference.getValue().longIterator();
+				while (iterator.hasNext()) {
+					long packed = iterator.nextLong();
+					ChunkPos origin = new ChunkPos(packed);
+					if (origin.equals(covered.getPos())) {
+						continue;
+					}
+					Chunk originChunk = chunkManager.getChunk(origin.x, origin.z, ChunkStatus.FULL, false);
+					if (originChunk == null) {
+						continue;
+					}
+					StructureStart existing = originChunk.getStructureStart(reference.getKey());
+					if (existing != null && existing.hasChildren() && existing.getBoundingBox().intersects(box)) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
 	}
 
 	private static int featureStepIndex(Registry<Structure> registry, Structure structure) {
