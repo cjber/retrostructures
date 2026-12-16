@@ -7,6 +7,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- `/retrostructures preview` reports what a run would place without changing the world.
+- `/retrostructures list` is paged, eight IDs per page, and clicking an ID fills in a run command.
+- Config file at `config/retrostructures.json` for default radius, max radius, disabled structures and max placements per run, with `/retrostructures reload` to reload it.
+- Overlap checks skip a structure when its footprint would intersect an existing structure start.
+- `/retrostructures` command messages use translatable text.
+
+### Changed
+
+- `/retrostructures run` and preview stop at `maxPlacementsPerRun` when it is set and report the skipped unloaded chunks, existing starts, partial structures and overlapping starts.
+
 ## [1.0.0] - 2026-12-16
 
 - Initial release: `/retrostructures` places registered structures into already generated chunks.
