@@ -53,8 +53,7 @@ jobs:
       - name: Publish to GitHub and CurseForge
         uses: Kir-Antipov/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2
         with:
-          # TODO: replace TODO_CURSEFORGE_PROJECT_ID with the CurseForge project ID once the project is created.
-          curseforge-id: TODO_CURSEFORGE_PROJECT_ID
+          curseforge-id: 1879306
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           files: build/libs/!(*-sources).jar
