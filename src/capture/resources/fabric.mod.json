@@ -1,0 +1,18 @@
+{
+	"schemaVersion": 1,
+	"id": "retrostructures_capture",
+	"version": "1.0.0",
+	"name": "Retrostructures Capture",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.cjber.retrostructures.capture.CaptureClient"
+		]
+	},
+	"depends": {
+		"retrostructures": "*",
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.20.1",
+		"fabric-api": "*"
+	}
+}

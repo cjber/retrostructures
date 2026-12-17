@@ -38,4 +38,4 @@ Set `version` in `gradle.properties`, move the `## [Unreleased]` notes under a d
 
 ## Waivers
 
-- MOD-10: the icon is drawn by `scripts/make_icon.py` rather than hand pixel art; redrawing it is left for an art pass.
+None.

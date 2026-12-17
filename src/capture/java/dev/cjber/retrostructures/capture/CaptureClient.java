@@ -1,5 +1,6 @@
-package dev.cjber.retrostructures.client;
+package dev.cjber.retrostructures.capture;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -40,11 +41,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Development aid that creates a fresh flat world with a fixed seed, runs the
- * mod commands and saves real screenshots when RETROSTRUCTURES_CAPTURE is set.
- * It stays inactive in normal play.
+ * Scripted client capture mode used by scripts/capture.sh. It runs only when
+ * RETROSTRUCTURES_CAPTURE is set and lives in the test-only capture source set,
+ * outside the release jar.
  */
-public final class ScreenshotCapture implements ClientModInitializer {
+public final class CaptureClient implements ClientModInitializer {
 	private static final Logger LOGGER = LoggerFactory.getLogger("retrostructures-capture");
 	private static final String WORLD_NAME = "retrostructures-demo";
 	private static final long SEED = 4242L;
@@ -52,10 +53,14 @@ public final class ScreenshotCapture implements ClientModInitializer {
 	private static final Identifier OUTPOST_ID = new Identifier("minecraft", "pillager_outpost");
 	private static final double EYE_HEIGHT = 1.62;
 	private static final int VIEW_DISTANCE = 12;
+	private static final int STATE_TIMEOUT = 3600;
+	private static final int TOTAL_TIMEOUT = 12000;
+	private static final int SHOT_COUNT = 4;
 
 	private static boolean enabled;
 	private static int state;
 	private static int ticks;
+	private static int totalTicks;
 	private static int shotIndex;
 	private static int stage;
 	private static int villageChunkX;
@@ -68,75 +73,85 @@ public final class ScreenshotCapture implements ClientModInitializer {
 	private static double villageLookX;
 	private static double villageLookY;
 	private static double villageLookZ;
+	private static File pendingFile;
+	private static String pendingName;
+	private static int screenshotTicks;
 
-	public ScreenshotCapture() {
+	public CaptureClient() {
 	}
 
 	@Override
 	public void onInitializeClient() {
 		enabled = System.getenv("RETROSTRUCTURES_CAPTURE") != null;
 		if (enabled) {
-			ClientTickEvents.END_CLIENT_TICK.register(ScreenshotCapture::tick);
+			ClientTickEvents.END_CLIENT_TICK.register(CaptureClient::tick);
 		}
 	}
 
 	private static void tick(MinecraftClient client) {
+		if (!enabled || state == 15) {
+			return;
+		}
 		ticks++;
+		totalTicks++;
+		if (totalTicks > TOTAL_TIMEOUT) {
+			fail(client, "Timed out waiting at state " + state);
+			return;
+		}
+		if (ticks > STATE_TIMEOUT && state > 0) {
+			fail(client, "Timed out in state " + state + " at tick " + ticks);
+			return;
+		}
 		switch (state) {
-			case 0 -> {
-				if (ticks == 10) {
-					client.getWindow().setWindowedSize(1280, 720);
-					client.options.getViewDistance().setValue(VIEW_DISTANCE);
-					client.options.tutorialStep = TutorialStep.NONE;
-					client.options.hideBundleTutorial = true;
-				}
-				if (ticks > 60 && client.currentScreen != null && client.getOverlay() == null && client.world == null) {
-					try {
-						GameRules rules = new GameRules();
-						rules.get(GameRules.DO_DAYLIGHT_CYCLE).set(false, null);
-						rules.get(GameRules.DO_WEATHER_CYCLE).set(false, null);
-						rules.get(GameRules.DO_MOB_SPAWNING).set(false, null);
-						LevelInfo levelInfo = new LevelInfo(
-								WORLD_NAME, GameMode.SPECTATOR, false, Difficulty.PEACEFUL, true, rules, DataConfiguration.SAFE_MODE);
-						GeneratorOptions options = new GeneratorOptions(SEED, false, false);
-						client.createIntegratedServerLoader().createAndStart(
-								WORLD_NAME,
-								levelInfo,
-								options,
-								registryManager -> {
-									Registry<WorldPreset> presets = registryManager.get(RegistryKeys.WORLD_PRESET);
-									return presets.getOrThrow(WorldPresets.FLAT).createDimensionsRegistryHolder();
-								});
-					} catch (RuntimeException exception) {
-						LOGGER.error("Could not create capture world", exception);
-						client.stop();
-					}
-					state = 1;
-					ticks = 0;
-				}
-			}
-			case 1 -> {
-				if (client.player != null && client.world != null && client.getServer() != null) {
-					state = 2;
-					ticks = 0;
-					shotIndex = 0;
-					stage = 0;
-				}
-			}
-			case 2 -> tickScene(client);
+			case 0 -> tickCreateWorld(client);
+			case 1 -> tickScenes(client);
 			default -> {
 			}
 		}
 	}
 
-	private static void tickScene(MinecraftClient client) {
+	private static void tickCreateWorld(MinecraftClient client) {
+		if (ticks == 10) {
+			client.getWindow().setWindowedSize(1600, 900);
+			client.options.getViewDistance().setValue(VIEW_DISTANCE);
+			client.options.getFov().setValue(70);
+			client.options.tutorialStep = TutorialStep.NONE;
+			client.options.hideBundleTutorial = true;
+			client.options.pauseOnLostFocus = false;
+			client.options.hudHidden = false;
+		}
+		if (ticks > 60 && client.currentScreen != null && client.getOverlay() == null && client.world == null) {
+			try {
+				GameRules rules = new GameRules();
+				rules.get(GameRules.DO_DAYLIGHT_CYCLE).set(false, null);
+				rules.get(GameRules.DO_WEATHER_CYCLE).set(false, null);
+				rules.get(GameRules.DO_MOB_SPAWNING).set(false, null);
+				LevelInfo levelInfo = new LevelInfo(
+						WORLD_NAME, GameMode.SPECTATOR, false, Difficulty.PEACEFUL, true, rules, DataConfiguration.SAFE_MODE);
+				GeneratorOptions options = new GeneratorOptions(SEED, false, false);
+				client.createIntegratedServerLoader().createAndStart(
+						WORLD_NAME,
+						levelInfo,
+						options,
+						registryManager -> {
+							Registry<WorldPreset> presets = registryManager.get(RegistryKeys.WORLD_PRESET);
+							return presets.getOrThrow(WorldPresets.FLAT).createDimensionsRegistryHolder();
+						});
+			} catch (RuntimeException exception) {
+				fail(client, "Could not create capture world: " + exception);
+				return;
+			}
+			go(1);
+		}
+	}
+
+	private static void tickScenes(MinecraftClient client) {
 		IntegratedServer server = client.getServer();
-		if (server == null || client.player == null) {
+		if (server == null || client.player == null || client.world == null) {
 			return;
 		}
-		if (shotIndex >= 4) {
-			LOGGER.info("Screenshots captured");
-			client.stop();
+		if (shotIndex >= SHOT_COUNT) {
+			finish(client);
 			return;
 		}
 		switch (shotIndex) {
@@ -153,6 +168,8 @@ public final class ScreenshotCapture implements ClientModInitializer {
 		if (stage == 0) {
 			if (ticks >= 20) {
 				client.options.hudHidden = false;
+				client.getTutorialManager().setStep(TutorialStep.NONE);
+				client.getToastManager().clear();
 				client.inGameHud.getChatHud().clear(false);
 				stage = 1;
 				ticks = 0;
@@ -195,20 +212,20 @@ public final class ScreenshotCapture implements ClientModInitializer {
 				runServerCommand(server, look(eyeX, eyeY, eyeZ, x, ground + 2.0, z));
 			});
 		} else if (stage == 2 && ticks >= 80) {
-			ScreenshotRecorder.saveScreenshot(client.runDirectory, "preview.png", client.getFramebuffer(), message -> {
-			});
+			beginScreenshot(client, "preview.png");
 			stage = 3;
 			ticks = 0;
-		} else if (stage == 3 && ticks >= 20) {
-			shotIndex = 1;
-			stage = 0;
-			ticks = 0;
+		} else if (stage == 3 && screenshotReady()) {
+			LOGGER.info("Captured preview.png");
+			nextShot();
 		}
 	}
 
 	private static void tickVillageShot(MinecraftClient client, IntegratedServer server) {
 		if (stage == 0) {
 			client.options.hudHidden = false;
+			client.getTutorialManager().setStep(TutorialStep.NONE);
+			client.getToastManager().clear();
 			client.inGameHud.getChatHud().clear(false);
 			stage = 1;
 			ticks = 0;
@@ -227,20 +244,20 @@ public final class ScreenshotCapture implements ClientModInitializer {
 				frameStructure(server, world, VILLAGE_ID, center, true, "village");
 			});
 		} else if (stage == 1 && ticks >= 90) {
-			ScreenshotRecorder.saveScreenshot(client.runDirectory, "village-placed.png", client.getFramebuffer(), message -> {
-			});
+			beginScreenshot(client, "village-placed.png");
 			stage = 2;
 			ticks = 0;
-		} else if (stage == 2 && ticks >= 20) {
-			shotIndex = 2;
-			stage = 0;
-			ticks = 0;
+		} else if (stage == 2 && screenshotReady()) {
+			LOGGER.info("Captured village-placed.png");
+			nextShot();
 		}
 	}
 
 	private static void tickOutpostShot(MinecraftClient client, IntegratedServer server) {
 		if (stage == 0) {
 			client.options.hudHidden = false;
+			client.getTutorialManager().setStep(TutorialStep.NONE);
+			client.getToastManager().clear();
 			client.inGameHud.getChatHud().clear(false);
 			stage = 1;
 			ticks = 0;
@@ -278,20 +295,20 @@ public final class ScreenshotCapture implements ClientModInitializer {
 				frameStructure(server, world, OUTPOST_ID, center, false, "outpost");
 			});
 		} else if (stage == 2 && ticks >= 90) {
-			ScreenshotRecorder.saveScreenshot(client.runDirectory, "outpost-placed.png", client.getFramebuffer(), message -> {
-			});
+			beginScreenshot(client, "outpost-placed.png");
 			stage = 3;
 			ticks = 0;
-		} else if (stage == 3 && ticks >= 20) {
-			shotIndex = 3;
-			stage = 0;
-			ticks = 0;
+		} else if (stage == 3 && screenshotReady()) {
+			LOGGER.info("Captured outpost-placed.png");
+			nextShot();
 		}
 	}
 
 	private static void tickListShot(MinecraftClient client, IntegratedServer server) {
 		if (stage == 0) {
 			client.options.hudHidden = false;
+			client.getTutorialManager().setStep(TutorialStep.NONE);
+			client.getToastManager().clear();
 			client.inGameHud.getChatHud().clear(false);
 			stage = 1;
 			ticks = 0;
@@ -311,14 +328,12 @@ public final class ScreenshotCapture implements ClientModInitializer {
 				}
 			});
 		} else if (stage == 1 && ticks >= 80) {
-			ScreenshotRecorder.saveScreenshot(client.runDirectory, "structure-list.png", client.getFramebuffer(), message -> {
-			});
+			beginScreenshot(client, "structure-list.png");
 			stage = 2;
 			ticks = 0;
-		} else if (stage == 2 && ticks >= 20) {
-			shotIndex = 4;
-			stage = 0;
-			ticks = 0;
+		} else if (stage == 2 && screenshotReady()) {
+			LOGGER.info("Captured structure-list.png");
+			nextShot();
 		}
 	}
 
@@ -453,5 +468,65 @@ public final class ScreenshotCapture implements ClientModInitializer {
 		double pitch = -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
 		return String.format(Locale.ROOT, "tp @a %.2f %.2f %.2f %.2f %.2f",
 				x, y - EYE_HEIGHT, z, yaw, pitch);
+	}
+
+	private static void beginScreenshot(MinecraftClient client, String filename) {
+		File directory = new File(client.runDirectory, "screenshots");
+		if (!directory.isDirectory() && !directory.mkdirs()) {
+			fail(client, "Could not create screenshot directory " + directory);
+			return;
+		}
+		pendingFile = new File(directory, filename);
+		if (pendingFile.exists() && !pendingFile.delete()) {
+			LOGGER.warn("Could not delete old screenshot {}", pendingFile);
+		}
+		pendingName = filename;
+		screenshotTicks = 0;
+		ScreenshotRecorder.saveScreenshot(
+				client.runDirectory, filename, client.getFramebuffer(), message -> {});
+	}
+
+	private static boolean screenshotReady() {
+		screenshotTicks++;
+		if (screenshotTicks > 300) {
+			LOGGER.error("Timed out waiting for screenshot {}", pendingName);
+			pendingFile = null;
+			pendingName = null;
+			return true;
+		}
+		if (screenshotTicks < 8) {
+			return false;
+		}
+		if (pendingFile != null && pendingFile.isFile() && pendingFile.length() > 0) {
+			pendingFile = null;
+			pendingName = null;
+			return true;
+		}
+		return false;
+	}
+
+	private static void nextShot() {
+		shotIndex++;
+		stage = 0;
+		go(1);
+	}
+
+	private static void finish(MinecraftClient client) {
+		LOGGER.info("Retrostructures screenshots captured");
+		state = 15;
+		client.scheduleStop();
+	}
+
+	private static void go(int next) {
+		state = next;
+		ticks = 0;
+	}
+
+	private static void fail(MinecraftClient client, String message) {
+		LOGGER.error("Capture failed: {}", message);
+		if (client != null) {
+			client.scheduleStop();
+		}
+		state = 15;
 	}
 }
