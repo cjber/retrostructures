@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `/retrostructures list` is paged, eight IDs per page, and clicking an ID fills in a run command.
 - Config file at `config/retrostructures.json` for default radius, max radius, disabled structures and max placements per run, with `/retrostructures reload` to reload it.
 - Overlap checks skip a structure when its footprint would intersect an existing structure start.
-- `/retrostructures` command messages use translatable text.
+- Command replies are plain text built on the server, so players on a server do not need the mod installed to read them.
 
 ### Changed
 

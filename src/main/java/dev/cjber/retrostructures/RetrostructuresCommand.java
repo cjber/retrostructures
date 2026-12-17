@@ -31,7 +31,7 @@ import dev.cjber.retrostructures.config.RetrostructuresConfig;
 
 public final class RetrostructuresCommand {
 	private static final SimpleCommandExceptionType NO_STRUCTURE_SET = new SimpleCommandExceptionType(
-			Text.translatable("commands.retrostructures.error.no_structure_set")
+			Messages.text("commands.retrostructures.error.no_structure_set")
 	);
 
 	private RetrostructuresCommand() {
@@ -76,12 +76,12 @@ public final class RetrostructuresCommand {
 	private static int showHelp(CommandContext<ServerCommandSource> context) {
 		ServerCommandSource source = context.getSource();
 		RetrostructuresConfig config = Retrostructures.config();
-		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.title"), false);
-		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.list"), false);
-		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.run", config.defaultRadius(), config.maxRadius()), false);
-		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.preview", config.defaultRadius(), config.maxRadius()), false);
-		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.status"), false);
-		source.sendFeedback(() -> Text.translatable("commands.retrostructures.help.reload"), false);
+		source.sendFeedback(() -> Messages.text("commands.retrostructures.help.title"), false);
+		source.sendFeedback(() -> Messages.text("commands.retrostructures.help.list"), false);
+		source.sendFeedback(() -> Messages.text("commands.retrostructures.help.run", config.defaultRadius(), config.maxRadius()), false);
+		source.sendFeedback(() -> Messages.text("commands.retrostructures.help.preview", config.defaultRadius(), config.maxRadius()), false);
+		source.sendFeedback(() -> Messages.text("commands.retrostructures.help.status"), false);
+		source.sendFeedback(() -> Messages.text("commands.retrostructures.help.reload"), false);
 		return 1;
 	}
 
@@ -104,22 +104,22 @@ public final class RetrostructuresCommand {
 			}
 		}
 		if (ids.isEmpty()) {
-			source.sendFeedback(() -> Text.translatable("commands.retrostructures.list.empty"), false);
+			source.sendFeedback(() -> Messages.text("commands.retrostructures.list.empty"), false);
 			return 0;
 		}
 		List<String> all = new ArrayList<>(ids);
 		int pages = ListPage.pageCount(all.size(), ListPage.DEFAULT_PAGE_SIZE);
 		if (page > pages) {
 			throw new SimpleCommandExceptionType(
-					Text.translatable("commands.retrostructures.error.page_out_of_range", page, pages)).create();
+					Messages.text("commands.retrostructures.error.page_out_of_range", page, pages)).create();
 		}
 		List<String> shown = ListPage.slice(all, page, ListPage.DEFAULT_PAGE_SIZE);
-		source.sendFeedback(() -> Text.translatable("commands.retrostructures.list.header", all.size(), page, pages), false);
+		source.sendFeedback(() -> Messages.text("commands.retrostructures.list.header", all.size(), page, pages), false);
 		int runRadius = config.defaultRadius();
 		for (String id : shown) {
 			MutableText line = Text.literal(id).formatted(Formatting.GREEN).styled(style -> style
 					.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/retrostructures run " + id + " " + runRadius))
-					.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Text.translatable("commands.retrostructures.list.hover"))));
+					.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Messages.text("commands.retrostructures.list.hover"))));
 			source.sendFeedback(() -> line, false);
 		}
 		return all.size();
@@ -128,7 +128,7 @@ public final class RetrostructuresCommand {
 	private static int status(CommandContext<ServerCommandSource> context) {
 		ServerCommandSource source = context.getSource();
 		int count = PlacedStructures.get(source.getWorld()).size();
-		source.sendFeedback(() -> Text.translatable("commands.retrostructures.status", count), false);
+		source.sendFeedback(() -> Messages.text("commands.retrostructures.status", count), false);
 		return count;
 	}
 
@@ -139,7 +139,7 @@ public final class RetrostructuresCommand {
 		int maxRadius = config.maxRadius();
 		int disabled = config.disabledStructures().size();
 		int maxPlacements = config.maxPlacementsPerRun();
-		source.sendFeedback(() -> Text.translatable(
+		source.sendFeedback(() -> Messages.text(
 				"commands.retrostructures.reload.success", "retrostructures.json", defaultRadius, maxRadius, disabled, maxPlacements), false);
 		return 1;
 	}
@@ -154,11 +154,11 @@ public final class RetrostructuresCommand {
 		RetrostructuresConfig config = Retrostructures.config();
 		if (radius > config.maxRadius()) {
 			throw new SimpleCommandExceptionType(
-					Text.translatable("commands.retrostructures.error.radius_too_large", radius, config.maxRadius())).create();
+					Messages.text("commands.retrostructures.error.radius_too_large", radius, config.maxRadius())).create();
 		}
 		if (target != null && config.isDisabled(target.toString())) {
 			throw new SimpleCommandExceptionType(
-					Text.translatable("commands.retrostructures.error.disabled_structure", target.toString())).create();
+					Messages.text("commands.retrostructures.error.disabled_structure", target.toString())).create();
 		}
 		BlockPos center = BlockPos.ofFloored(source.getPosition());
 		StructureRetrogen.Result result = StructureRetrogen.run(world, target, radius, center, preview);
@@ -172,7 +172,7 @@ public final class RetrostructuresCommand {
 		}
 
 		Text what = target == null
-				? Text.translatable("commands.retrostructures.target.all")
+				? Messages.text("commands.retrostructures.target.all")
 				: Text.literal(target.toString());
 		int placed = result.placed();
 		int already = result.alreadyRecorded();
@@ -180,14 +180,14 @@ public final class RetrostructuresCommand {
 		int incomplete = result.incomplete();
 		int overlaps = result.overlaps();
 		int unloaded = result.unloadedChunks();
-		source.sendFeedback(() -> Text.translatable(
+		source.sendFeedback(() -> Messages.text(
 				preview ? "commands.retrostructures.preview.summary" : "commands.retrostructures.run.summary",
 				what, radius, placed, already, existing, incomplete, overlaps, unloaded
 		), true);
 
 		if (result.limitReached()) {
 			int limit = config.maxPlacementsPerRun();
-			source.sendFeedback(() -> Text.translatable("commands.retrostructures.limit_reached", limit), false);
+			source.sendFeedback(() -> Messages.text("commands.retrostructures.limit_reached", limit), false);
 		}
 
 		if (!result.placedNames().isEmpty()) {
@@ -195,9 +195,9 @@ public final class RetrostructuresCommand {
 			String names = String.join("; ", shown);
 			int more = result.placedNames().size() - shown.size();
 			Text namesText = more > 0
-					? Text.literal(names + "; ").append(Text.translatable("commands.retrostructures.more", more))
+					? Text.literal(names + "; ").append(Messages.text("commands.retrostructures.more", more))
 					: Text.literal(names);
-			source.sendFeedback(() -> Text.translatable(
+			source.sendFeedback(() -> Messages.text(
 					preview ? "commands.retrostructures.names.preview" : "commands.retrostructures.names.placed",
 					namesText), false);
 		}

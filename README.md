@@ -13,7 +13,7 @@ The command feedback names the placed structure and chunk, and the village build
 
 Needs Minecraft 1.20.1 (Java Edition), Fabric Loader 0.20.1 or later and Fabric API. Put the jar in the `mods` folder of your world or server and start the game.
 
-Retrostructures is a server-side mod. Players joining a server do not need Retrostructures installed to see placed structures, but any mod that supplies the structures or loot you place must be installed on the clients that join. Keep Retrostructures installed in a singleplayer instance or on the server to run its commands.
+Retrostructures is a server-side mod. Players joining a server do not need Retrostructures installed to see placed structures or read command replies, but any mod that supplies the structures or loot you place must be installed on the clients that join. Keep Retrostructures installed in a singleplayer instance or on the server to run its commands.
 
 No config file is required. First start writes `config/retrostructures.json` with defaults.
 
