@@ -17,6 +17,7 @@ jobs:
   # A player-visible change needs fresh captures of this build, each passed against the mod look standard
   # (cjber/mods game-mod look.md) by a named reviewer and recorded in .visual-proof.json. No label skips it.
   visual-proof:
+    name: visual-proof
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 10
