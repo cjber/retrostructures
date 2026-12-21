@@ -28,19 +28,13 @@
     {
       "file": "docs/screenshots/retrostructures.png",
       "title": "Structures in existing chunks",
-      "description": "A plains village placed into already generated terrain with the run command.",
+      "description": "A plains village placed into an existing flat world with the run command.",
       "featured": true
     },
     {
       "file": "docs/screenshots/command-feedback.png",
-      "title": "Run and status",
-      "description": "The run command reports the placed structure and chunk, and a second run leaves it alone.",
-      "featured": false
-    },
-    {
-      "file": "docs/screenshots/structure-list.png",
-      "title": "Placeable structures",
-      "description": "The list command shows the structure IDs that can be placed in the current dimension.",
+      "title": "Command feedback",
+      "description": "The command result in the chat log names the placed structure and chunk.",
       "featured": false
     }
   ]

@@ -43,8 +43,6 @@ Examples:
 
 ## Screenshots
 
-![A plains village placed into already generated terrain by the run command](screenshots/retrostructures.png)
+![A plains village placed retroactively into an existing flat world](screenshots/retrostructures.png)
 
-![The run, duplicate check and status output in chat over the placed village](screenshots/command-feedback.png)
-
-![The placeable structure list in chat](screenshots/structure-list.png)
+![The Retrostructures command result in the chat log](screenshots/command-feedback.png)

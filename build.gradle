@@ -19,10 +19,6 @@ sourceSets {
 		compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
 		runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
 	}
-	capture {
-		compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-		runtimeClasspath += output + compileClasspath + sourceSets.main.runtimeClasspath
-	}
 }
 
 loom {
@@ -35,12 +31,6 @@ loom {
 			vmArg "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.file('junit.xml').get().asFile}"
 			runDir "build/gametest"
 		}
-		captureClient {
-			client()
-			name = "Retrostructures Capture Client"
-			source sourceSets.capture
-			runDir "run"
-		}
 	}
 
 	mods {
@@ -49,9 +39,6 @@ loom {
 		}
 		"retrostructures-gametest" {
 			sourceSet sourceSets.gametest
-		}
-		"retrostructures-capture" {
-			sourceSet sourceSets.capture
 		}
 	}
 }

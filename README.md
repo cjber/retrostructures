@@ -5,17 +5,9 @@ Retrostructures places dungeons, villages, temples, outposts and other registere
 [![CI](https://github.com/cjber/retrostructures/actions/workflows/ci.yml/badge.svg)](https://github.com/cjber/retrostructures/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/cjber/retrostructures)](https://github.com/cjber/retrostructures/releases)
 
-![A plains village placed into already generated terrain by the run command](docs/screenshots/retrostructures.png)
+![A plains village placed retroactively into an existing flat world](docs/screenshots/retrostructures.png)
 
-The village sits in terrain that was already generated before the command ran.
-
-![The run, duplicate check and status output in chat over the placed village](docs/screenshots/command-feedback.png)
-
-The run command reports the placed structure and chunk. A second run skips it, and status counts the saved placement.
-
-![The placeable structure list in chat](docs/screenshots/structure-list.png)
-
-The list command names the structure IDs that can be placed in this dimension.
+![The Retrostructures command result in the chat log](docs/screenshots/command-feedback.png)
 
 ## Install
 

@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- The store listing copy and screenshots are kept in the repository.
+- The store listing copy is kept in the repository.
 
 ## [1.0.0] - 2026-12-16
 
