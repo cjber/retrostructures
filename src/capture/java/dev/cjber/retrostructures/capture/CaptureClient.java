@@ -73,6 +73,7 @@ public final class CaptureClient implements ClientModInitializer {
 	private static View leadView;
 	private static View chatView;
 	private static View listView;
+	private static int leadTime = 12100;
 	private static int footprintMinX;
 	private static int footprintMinZ;
 	private static int footprintMaxX;
@@ -258,7 +259,7 @@ public final class CaptureClient implements ClientModInitializer {
 		if (stage == 0) {
 			client.options.hudHidden = true;
 			server.execute(() -> {
-				runServerCommand(server, "time set 23300");
+				runServerCommand(server, "time set " + leadTime);
 				runServerCommand(server, "weather clear");
 				runServerCommand(server, look(leadView));
 			});
@@ -403,9 +404,11 @@ public final class CaptureClient implements ClientModInitializer {
 			chunkX = pos.x;
 			chunkZ = pos.z;
 			center = new BlockPos(x, centerGround, z);
-			leadView = makeView(world, box, centerGround, 150.0, 0.34, 10.0, 4.0);
+			leadView = chooseLeadView(world, box, centerGround);
 			chatView = makeView(world, box, centerGround, 30.0, 0.32, 8.0, 3.0);
-			listView = makeView(world, box, centerGround, -45.0, 0.36, 9.0, 4.0);
+			listView = makeView(world, box, centerGround, -45.0, 0.36, 7.0, 3.0);
+			double centerX = (box.getMinX() + box.getMaxX() + 1) / 2.0;
+			leadTime = leadView.eyeX() < centerX ? 23300 : 12100;
 			footprintMinX = minChunk.x;
 			footprintMinZ = minChunk.z;
 			footprintMaxX = maxChunk.x;
@@ -433,6 +436,62 @@ public final class CaptureClient implements ClientModInitializer {
 		return wet * 10 > total;
 	}
 
+	private static View chooseLeadView(ServerWorld world, BlockBox box, int centerGround) {
+		View best = null;
+		double bestScore = -1.0;
+		for (int angle = 0; angle < 360; angle += 15) {
+			int distanceToChat = Math.abs(((angle - 30) + 540) % 360 - 180);
+			int distanceToList = Math.abs(((angle + 45) + 540) % 360 - 180);
+			if (distanceToChat < 45 || distanceToList < 45) {
+				continue;
+			}
+			View view = makeView(world, box, centerGround, angle, 0.38, 11.0, 4.0);
+			double score = visibility(world, view, box);
+			if (score > bestScore) {
+				bestScore = score;
+				best = view;
+			}
+		}
+		if (best == null) {
+			return makeView(world, box, centerGround, 150.0, 0.38, 11.0, 4.0);
+		}
+		LOGGER.info("Lead view score {}", bestScore);
+		return best;
+	}
+
+	private static double visibility(ServerWorld world, View view, BlockBox box) {
+		int eyeChunkX = (int) Math.floor(view.eyeX()) >> 4;
+		int eyeChunkZ = (int) Math.floor(view.eyeZ()) >> 4;
+		if (world.getChunkManager().getChunk(eyeChunkX, eyeChunkZ, ChunkStatus.FULL, false) == null) {
+			return -1.0;
+		}
+		double cx = (box.getMinX() + box.getMaxX() + 1) / 2.0;
+		double cz = (box.getMinZ() + box.getMaxZ() + 1) / 2.0;
+		double spanX = Math.max(8.0, (box.getMaxX() - box.getMinX()) * 0.5);
+		double spanZ = Math.max(8.0, (box.getMaxZ() - box.getMinZ()) * 0.5);
+		double[][] offsets = {{0, 0}, {0.35, 0.35}, {-0.35, 0.35}, {0.35, -0.35}, {-0.35, -0.35}};
+		double total = 0.0;
+		for (double[] offset : offsets) {
+			double tx = cx + offset[0] * spanX;
+			double tz = cz + offset[1] * spanZ;
+			double ty = groundY(world, (int) Math.floor(tx), (int) Math.floor(tz)) + 2.5;
+			int clear = 0;
+			int count = 12;
+			for (int i = 1; i <= count; i++) {
+				double t = i / (double) count;
+				double x = view.eyeX() + (tx - view.eyeX()) * t;
+				double y = view.eyeY() + (ty - view.eyeY()) * t;
+				double z = view.eyeZ() + (tz - view.eyeZ()) * t;
+				BlockPos pos = new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+				if (world.getBlockState(pos).getCollisionShape(world, pos).isEmpty()) {
+					clear++;
+				}
+			}
+			total += clear / (double) count;
+		}
+		return total / offsets.length;
+	}
+
 	private static View makeView(ServerWorld world, BlockBox box, int centerGround, double angleDeg, double distanceFactor, double aboveGround, double lookUp) {
 		double cx = (box.getMinX() + box.getMaxX() + 1) / 2.0;
 		double cz = (box.getMinZ() + box.getMaxZ() + 1) / 2.0;
@@ -451,14 +510,6 @@ public final class CaptureClient implements ClientModInitializer {
 		Chunk chunk = world.getChunkManager().getChunk(chunkX, chunkZ, ChunkStatus.FULL, true);
 		if (chunk == null) {
 			throw new IllegalStateException("Could not load chunk " + chunkX + ", " + chunkZ);
-		}
-	}
-
-	private static void loadArea(ServerWorld world, int minX, int minZ, int maxX, int maxZ) {
-		for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
-			for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
-				loadChunk(world, cx, cz);
-			}
 		}
 	}
 
