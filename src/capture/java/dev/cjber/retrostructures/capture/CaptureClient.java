@@ -217,7 +217,7 @@ public final class CaptureClient implements ClientModInitializer {
 			});
 			stage = 1;
 			ticks = 0;
-		} else if (stage == 1 && ticks >= 30 && viewReady(client, chatView)) {
+		} else if (stage == 1 && ticks >= 80 && viewReady(client, chatView)) {
 			client.inGameHud.getChatHud().clear(false);
 			client.getToastManager().clear();
 			server.execute(() -> {
@@ -263,7 +263,7 @@ public final class CaptureClient implements ClientModInitializer {
 			});
 			stage = 1;
 			ticks = 0;
-		} else if (stage == 1 && ticks >= 25 && viewReady(client, leadView)) {
+		} else if (stage == 1 && ticks >= 80 && viewReady(client, leadView)) {
 			beginScreenshot(client, "retrostructures.png");
 			stage = 2;
 			ticks = 0;
@@ -290,7 +290,7 @@ public final class CaptureClient implements ClientModInitializer {
 			});
 			stage = 1;
 			ticks = 0;
-		} else if (stage == 1 && ticks >= 30 && viewReady(client, listView)) {
+		} else if (stage == 1 && ticks >= 80 && viewReady(client, listView)) {
 			client.inGameHud.getChatHud().clear(false);
 			client.getToastManager().clear();
 			server.execute(() -> {
@@ -386,6 +386,14 @@ public final class CaptureClient implements ClientModInitializer {
 			if (start == null || !start.hasChildren()) {
 				continue;
 			}
+			int x = pos.getStartX() + 8;
+			int z = pos.getStartZ() + 8;
+			int centerGround = groundY(world, x, z);
+			var biomeKey = world.getBiome(new BlockPos(x, centerGround, z)).getKey();
+			String biome = biomeKey.map(key -> key.getValue().getPath()).orElse("");
+			if (!biome.equals("plains")) {
+				continue;
+			}
 			BlockBox box = start.getBoundingBox();
 			if (box.getMaxX() - box.getMinX() < 20 || box.getMaxZ() - box.getMinZ() < 20) {
 				continue;
@@ -397,19 +405,27 @@ public final class CaptureClient implements ClientModInitializer {
 					loadChunk(world, cx, cz);
 				}
 			}
-			int x = pos.getStartX() + 8;
-			int z = pos.getStartZ() + 8;
-			if (flooded(world, box, generator, noiseConfig)) {
+			int minGround = Integer.MAX_VALUE;
+			int maxGround = Integer.MIN_VALUE;
+			for (int gx = box.getMinX(); gx <= box.getMaxX(); gx += 8) {
+				for (int gz = box.getMinZ(); gz <= box.getMaxZ(); gz += 8) {
+					int ground = groundY(world, gx, gz);
+					minGround = Math.min(minGround, ground);
+					maxGround = Math.max(maxGround, ground);
+				}
+			}
+			if (maxGround - minGround > 14 || flooded(world, box, generator, noiseConfig)) {
 				continue;
 			}
 			loadArea(world, box.getMinX() - 100, box.getMinZ() - 100, box.getMaxX() + 100, box.getMaxZ() + 100);
 			chunkX = pos.x;
 			chunkZ = pos.z;
-			center = new BlockPos(x, groundY(world, x, z), z);
-			LOGGER.info("Chose village at chunk {}, {} with relief {}", chunkX, chunkZ, candidate.relief());
-			leadView = makeView(world, box, 150.0, 0.62, 10.0, 7.0);
-			chatView = makeView(world, box, 30.0, 0.72, 7.0, 5.0);
-			listView = makeView(world, box, -45.0, 0.58, 8.0, 6.0);
+			center = new BlockPos(x, centerGround, z);
+			LOGGER.info("Chose village at chunk {}, {} in {}, relief {}, ground {} to {}, box {} to {}",
+					chunkX, chunkZ, biome, candidate.relief(), minGround, maxGround, box.getMinY(), box.getMaxY());
+			leadView = makeView(world, box, centerGround, 150.0, 0.52, 12.0, 5.0);
+			chatView = makeView(world, box, centerGround, 30.0, 0.50, 9.0, 4.0);
+			listView = makeView(world, box, centerGround, -45.0, 0.52, 11.0, 5.0);
 			footprintMinX = minChunk.x;
 			footprintMinZ = minChunk.z;
 			footprintMaxX = maxChunk.x;
@@ -455,17 +471,17 @@ public final class CaptureClient implements ClientModInitializer {
 		return wet * 10 > total;
 	}
 
-	private static View makeView(ServerWorld world, BlockBox box, double angleDeg, double distanceFactor, double aboveGround, double aboveTop) {
+	private static View makeView(ServerWorld world, BlockBox box, int centerGround, double angleDeg, double distanceFactor, double aboveGround, double lookUp) {
 		double cx = (box.getMinX() + box.getMaxX() + 1) / 2.0;
 		double cz = (box.getMinZ() + box.getMaxZ() + 1) / 2.0;
 		double span = Math.max(box.getMaxX() - box.getMinX() + 1, box.getMaxZ() - box.getMinZ() + 1);
-		double distance = span * distanceFactor + 12.0;
+		double distance = span * distanceFactor + 10.0;
 		double angle = Math.toRadians(angleDeg);
 		double eyeX = cx + Math.cos(angle) * distance;
 		double eyeZ = cz + Math.sin(angle) * distance;
 		int ground = groundY(world, (int) Math.floor(eyeX), (int) Math.floor(eyeZ));
-		double eyeY = Math.max(box.getMaxY() + aboveTop, ground + aboveGround);
-		double lookY = (box.getMinY() + box.getMaxY()) / 2.0 + 1.0;
+		double lookY = centerGround + lookUp;
+		double eyeY = Math.max(ground + aboveGround, lookY + 6.0);
 		return new View(eyeX, eyeY, eyeZ, cx, lookY, cz);
 	}
 
