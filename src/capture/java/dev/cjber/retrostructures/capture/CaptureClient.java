@@ -344,7 +344,7 @@ public final class CaptureClient implements ClientModInitializer {
 
 		List<Candidate> candidates = new ArrayList<>();
 		int rings = 0;
-		while (rings <= 140 && candidates.size() < 80) {
+		while (rings <= 500 && candidates.size() < 25) {
 			for (int dx = -rings; dx <= rings; dx++) {
 				int step = Math.abs(dx) == rings ? 1 : Math.max(1, 2 * rings);
 				for (int dz = -rings; dz <= rings; dz += step) {
@@ -366,7 +366,7 @@ public final class CaptureClient implements ClientModInitializer {
 						}
 						int relief = relief(world, generator, noiseConfig, dx, dz);
 						if (relief < Integer.MAX_VALUE) {
-							candidates.add(new Candidate(new ChunkPos(dx, dz), relief + (biome.equals("plains") ? 0 : 1000)));
+							candidates.add(new Candidate(new ChunkPos(dx, dz), relief + (biome.equals("plains") ? 0 : 10000)));
 						}
 						break;
 					}
@@ -375,7 +375,7 @@ public final class CaptureClient implements ClientModInitializer {
 			rings++;
 		}
 		candidates.sort(Comparator.comparingInt(Candidate::relief));
-		LOGGER.info("Found {} village candidates", candidates.size());
+		LOGGER.info("Found {} village candidates in {} rings", candidates.size(), rings);
 
 		Structure structure = world.getRegistryManager().get(RegistryKeys.STRUCTURE).get(VILLAGE_ID);
 		if (structure == null) {
@@ -402,6 +402,21 @@ public final class CaptureClient implements ClientModInitializer {
 			if (box.getMaxX() - box.getMinX() < 20 || box.getMaxZ() - box.getMinZ() < 20) {
 				continue;
 			}
+			int minGround = Integer.MAX_VALUE;
+			int maxGround = Integer.MIN_VALUE;
+			for (int gx = box.getMinX(); gx <= box.getMaxX(); gx += 8) {
+				for (int gz = box.getMinZ(); gz <= box.getMaxZ(); gz += 8) {
+					int ground = generator.getHeight(gx, gz, Heightmap.Type.WORLD_SURFACE_WG, world, noiseConfig);
+					minGround = Math.min(minGround, ground);
+					maxGround = Math.max(maxGround, ground);
+				}
+			}
+			int groundRange = maxGround - minGround;
+			LOGGER.info("Candidate chunk {}, {} score {}, ground range {}, box {} to {}",
+					pos.x, pos.z, candidate.relief(), groundRange, box.getMinY(), box.getMaxY());
+			if (groundRange > 14) {
+				continue;
+			}
 			ChunkPos minChunk = new ChunkPos(box.getMinX() >> 4, box.getMinZ() >> 4);
 			ChunkPos maxChunk = new ChunkPos(box.getMaxX() >> 4, box.getMaxZ() >> 4);
 			for (int cx = minChunk.x - 2; cx <= maxChunk.x + 2; cx++) {
@@ -409,28 +424,12 @@ public final class CaptureClient implements ClientModInitializer {
 					loadChunk(world, cx, cz);
 				}
 			}
+			if (flooded(world, box, generator, noiseConfig)) {
+				continue;
+			}
 			int x = pos.getStartX() + 8;
 			int z = pos.getStartZ() + 8;
 			int centerGround = groundY(world, x, z);
-			var biomeKey = world.getBiome(new BlockPos(x, centerGround, z)).getKey();
-			String biome = biomeKey.map(key -> key.getValue().getPath()).orElse("");
-			int minGround = Integer.MAX_VALUE;
-			int maxGround = Integer.MIN_VALUE;
-			for (int gx = box.getMinX(); gx <= box.getMaxX(); gx += 8) {
-				for (int gz = box.getMinZ(); gz <= box.getMaxZ(); gz += 8) {
-					int ground = groundY(world, gx, gz);
-					minGround = Math.min(minGround, ground);
-					maxGround = Math.max(maxGround, ground);
-				}
-			}
-			int groundRange = maxGround - minGround;
-			boolean isFlooded = flooded(world, box, generator, noiseConfig);
-			LOGGER.info("Candidate chunk {}, {} in {}, relief {}, ground {} to {} ({}), box {} to {}, flooded {}",
-					pos.x, pos.z, biome, candidate.relief(), minGround, maxGround, groundRange,
-					box.getMinY(), box.getMaxY(), isFlooded);
-			if (!biome.equals("plains") || groundRange > 20 || isFlooded) {
-				continue;
-			}
 			loadArea(world, box.getMinX() - 100, box.getMinZ() - 100, box.getMaxX() + 100, box.getMaxZ() + 100);
 			chunkX = pos.x;
 			chunkZ = pos.z;
@@ -443,7 +442,7 @@ public final class CaptureClient implements ClientModInitializer {
 			footprintMaxX = maxChunk.x;
 			footprintMaxZ = maxChunk.z;
 			runServerCommand(server, String.format(Locale.ROOT, "tp @a %.2f %.2f %.2f 0 0", x + 0.5, center.getY() + 1.0, z + 0.5));
-			LOGGER.info("Views lead {} chat {} list {}", leadView, chatView, listView);
+			LOGGER.info("Chose village at chunk {}, {}; views lead {} chat {} list {}", chunkX, chunkZ, leadView, chatView, listView);
 			return;
 		}
 		throw new IllegalStateException("No village site found");
@@ -454,8 +453,8 @@ public final class CaptureClient implements ClientModInitializer {
 		int max = Integer.MIN_VALUE;
 		int x = chunkX * 16 + 8;
 		int z = chunkZ * 16 + 8;
-		for (int dx = -32; dx <= 32; dx += 16) {
-			for (int dz = -32; dz <= 32; dz += 16) {
+		for (int dx = -64; dx <= 64; dx += 16) {
+			for (int dz = -64; dz <= 64; dz += 16) {
 				int height = generator.getHeight(x + dx, z + dz, Heightmap.Type.WORLD_SURFACE_WG, world, noiseConfig);
 				min = Math.min(min, height);
 				max = Math.max(max, height);
