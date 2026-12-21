@@ -73,6 +73,10 @@ public final class CaptureClient implements ClientModInitializer {
 	private static View leadView;
 	private static View chatView;
 	private static View listView;
+	private static int footprintMinX;
+	private static int footprintMinZ;
+	private static int footprintMaxX;
+	private static int footprintMaxZ;
 	private static File pendingFile;
 	private static String pendingName;
 	private static int screenshotTicks;
@@ -213,7 +217,7 @@ public final class CaptureClient implements ClientModInitializer {
 			});
 			stage = 1;
 			ticks = 0;
-		} else if (stage == 1 && ticks >= 50) {
+		} else if (stage == 1 && ticks >= 30 && viewReady(client, chatView)) {
 			client.inGameHud.getChatHud().clear(false);
 			client.getToastManager().clear();
 			server.execute(() -> {
@@ -221,6 +225,12 @@ public final class CaptureClient implements ClientModInitializer {
 				if (player == null) {
 					LOGGER.error("No capture player");
 					return;
+				}
+				ServerWorld world = server.getOverworld();
+				for (int cx = footprintMinX - 1; cx <= footprintMaxX + 1; cx++) {
+					for (int cz = footprintMinZ - 1; cz <= footprintMaxZ + 1; cz++) {
+						loadChunk(world, cx, cz);
+					}
 				}
 				ServerCommandSource source = player.getCommandSource().withLevel(4).withPosition(Vec3d.ofCenter(center));
 				server.getCommandManager().executeWithPrefix(source, "retrostructures run minecraft:village_plains 0");
@@ -253,7 +263,7 @@ public final class CaptureClient implements ClientModInitializer {
 			});
 			stage = 1;
 			ticks = 0;
-		} else if (stage == 1 && ticks >= 60) {
+		} else if (stage == 1 && ticks >= 25 && viewReady(client, leadView)) {
 			beginScreenshot(client, "retrostructures.png");
 			stage = 2;
 			ticks = 0;
@@ -280,7 +290,7 @@ public final class CaptureClient implements ClientModInitializer {
 			});
 			stage = 1;
 			ticks = 0;
-		} else if (stage == 1 && ticks >= 50) {
+		} else if (stage == 1 && ticks >= 30 && viewReady(client, listView)) {
 			client.inGameHud.getChatHud().clear(false);
 			client.getToastManager().clear();
 			server.execute(() -> {
@@ -400,6 +410,12 @@ public final class CaptureClient implements ClientModInitializer {
 			leadView = makeView(world, box, 150.0, 0.62, 10.0, 7.0);
 			chatView = makeView(world, box, 30.0, 0.72, 7.0, 5.0);
 			listView = makeView(world, box, -45.0, 0.58, 8.0, 6.0);
+			footprintMinX = minChunk.x;
+			footprintMinZ = minChunk.z;
+			footprintMaxX = maxChunk.x;
+			footprintMaxZ = maxChunk.z;
+			runServerCommand(server, String.format(Locale.ROOT, "tp @a %.2f %.2f %.2f 0 0", x + 0.5, center.getY() + 1.0, z + 0.5));
+			LOGGER.info("Views lead {} chat {} list {}", leadView, chatView, listView);
 			return;
 		}
 		throw new IllegalStateException("No village site found");
@@ -495,6 +511,19 @@ public final class CaptureClient implements ClientModInitializer {
 		double pitch = -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
 		return String.format(Locale.ROOT, "tp @a %.2f %.2f %.2f %.2f %.2f",
 				view.eyeX(), view.eyeY() - EYE_HEIGHT, view.eyeZ(), yaw, pitch);
+	}
+
+	private static boolean viewReady(MinecraftClient client, View view) {
+		if (client.world == null) {
+			return false;
+		}
+		int eyeChunkX = (int) Math.floor(view.eyeX()) >> 4;
+		int eyeChunkZ = (int) Math.floor(view.eyeZ()) >> 4;
+		if (client.world.getChunkManager().getChunk(eyeChunkX, eyeChunkZ, ChunkStatus.FULL, false) == null) {
+			return false;
+		}
+		return client.worldRenderer.isRenderingReady(new BlockPos(
+				(int) Math.floor(view.lookX()), (int) Math.floor(view.lookY()), (int) Math.floor(view.lookZ())));
 	}
 
 	private static void beginScreenshot(MinecraftClient client, String filename) {
