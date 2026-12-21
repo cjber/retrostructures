@@ -28,7 +28,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 setsid env RETROSTRUCTURES_CAPTURE=1 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_AUDIODRIVER=dummy \
-  timeout --signal=TERM --kill-after=15s 1200s \
+  timeout --signal=TERM --kill-after=15s 1500s \
   xvfb-run -n "$((400 + RANDOM % 400))" -a -s "-screen 0 1600x900x24" nice ./gradlew --no-daemon --max-workers=2 runCaptureClient --console=plain \
   > "$run/capture.log" 2>&1 &
 pid=$!

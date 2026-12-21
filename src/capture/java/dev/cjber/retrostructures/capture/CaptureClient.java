@@ -54,7 +54,7 @@ public final class CaptureClient implements ClientModInitializer {
 	private static final long SEED = 4242L;
 	private static final Identifier VILLAGE_ID = new Identifier("minecraft", "village_plains");
 	private static final double EYE_HEIGHT = 1.62;
-	private static final int VIEW_DISTANCE = 10;
+	private static final int VIEW_DISTANCE = 4;
 	private static final int STATE_TIMEOUT = 3600;
 	private static final int PREPARE_TIMEOUT = 12000;
 	private static final int TOTAL_TIMEOUT = 24000;
@@ -141,6 +141,7 @@ public final class CaptureClient implements ClientModInitializer {
 				rules.get(GameRules.DO_DAYLIGHT_CYCLE).set(false, null);
 				rules.get(GameRules.DO_WEATHER_CYCLE).set(false, null);
 				rules.get(GameRules.DO_MOB_SPAWNING).set(false, null);
+				rules.get(GameRules.SPAWN_RADIUS).set(2, null);
 				LevelInfo levelInfo = new LevelInfo(
 						WORLD_NAME, GameMode.SPECTATOR, false, Difficulty.PEACEFUL, true, rules, DataConfiguration.SAFE_MODE);
 				GeneratorOptions options = new GeneratorOptions(SEED, false, false);
@@ -342,40 +343,9 @@ public final class CaptureClient implements ClientModInitializer {
 			throw new IllegalStateException("No structure set holds " + VILLAGE_ID);
 		}
 
-		List<Candidate> candidates = new ArrayList<>();
-		int rings = 0;
-		while (rings <= 500 && candidates.size() < 25) {
-			for (int dx = -rings; dx <= rings; dx++) {
-				int step = Math.abs(dx) == rings ? 1 : Math.max(1, 2 * rings);
-				for (int dz = -rings; dz <= rings; dz += step) {
-					for (StructurePlacement placement : placements) {
-						if (!placement.shouldGenerate(calculator, dx, dz)) {
-							continue;
-						}
-						int x = dx * 16 + 8;
-						int z = dz * 16 + 8;
-						int height = generator.getHeight(x, z, Heightmap.Type.WORLD_SURFACE_WG, world, noiseConfig);
-						if (height <= generator.getSeaLevel() + 1) {
-							break;
-						}
-						String biome = generator.getBiomeSource()
-								.getBiome(x >> 2, height >> 2, z >> 2, noiseConfig.getMultiNoiseSampler())
-								.getKey().map(key -> key.getValue().getPath()).orElse("");
-						if (!biome.equals("plains") && !biome.equals("meadow")) {
-							break;
-						}
-						int relief = relief(world, generator, noiseConfig, dx, dz);
-						if (relief < Integer.MAX_VALUE) {
-							candidates.add(new Candidate(new ChunkPos(dx, dz), relief + (biome.equals("plains") ? 0 : 10000)));
-						}
-						break;
-					}
-				}
-			}
-			rings++;
-		}
-		candidates.sort(Comparator.comparingInt(Candidate::relief));
-		LOGGER.info("Found {} village candidates in {} rings", candidates.size(), rings);
+		// Seed 4242 has a gently rolling plains village at this village start chunk.
+		List<Candidate> candidates = List.of(new Candidate(new ChunkPos(455, -58), 0));
+		LOGGER.info("Using village candidate chunk 455, -58");
 
 		Structure structure = world.getRegistryManager().get(RegistryKeys.STRUCTURE).get(VILLAGE_ID);
 		if (structure == null) {
@@ -430,13 +400,12 @@ public final class CaptureClient implements ClientModInitializer {
 			int x = pos.getStartX() + 8;
 			int z = pos.getStartZ() + 8;
 			int centerGround = groundY(world, x, z);
-			loadArea(world, box.getMinX() - 100, box.getMinZ() - 100, box.getMaxX() + 100, box.getMaxZ() + 100);
 			chunkX = pos.x;
 			chunkZ = pos.z;
 			center = new BlockPos(x, centerGround, z);
-			leadView = makeView(world, box, centerGround, 150.0, 0.52, 12.0, 5.0);
-			chatView = makeView(world, box, centerGround, 30.0, 0.50, 9.0, 4.0);
-			listView = makeView(world, box, centerGround, -45.0, 0.52, 11.0, 5.0);
+			leadView = makeView(world, box, centerGround, 150.0, 0.34, 10.0, 4.0);
+			chatView = makeView(world, box, centerGround, 30.0, 0.32, 8.0, 3.0);
+			listView = makeView(world, box, centerGround, -45.0, 0.36, 9.0, 4.0);
 			footprintMinX = minChunk.x;
 			footprintMinZ = minChunk.z;
 			footprintMaxX = maxChunk.x;
@@ -446,24 +415,6 @@ public final class CaptureClient implements ClientModInitializer {
 			return;
 		}
 		throw new IllegalStateException("No village site found");
-	}
-
-	private static int relief(ServerWorld world, ChunkGenerator generator, NoiseConfig noiseConfig, int chunkX, int chunkZ) {
-		int min = Integer.MAX_VALUE;
-		int max = Integer.MIN_VALUE;
-		int x = chunkX * 16 + 8;
-		int z = chunkZ * 16 + 8;
-		for (int dx = -64; dx <= 64; dx += 16) {
-			for (int dz = -64; dz <= 64; dz += 16) {
-				int height = generator.getHeight(x + dx, z + dz, Heightmap.Type.WORLD_SURFACE_WG, world, noiseConfig);
-				min = Math.min(min, height);
-				max = Math.max(max, height);
-			}
-		}
-		if (min <= generator.getSeaLevel() + 1) {
-			return Integer.MAX_VALUE;
-		}
-		return max - min;
 	}
 
 	private static boolean flooded(ServerWorld world, BlockBox box, ChunkGenerator generator, NoiseConfig noiseConfig) {
@@ -486,7 +437,7 @@ public final class CaptureClient implements ClientModInitializer {
 		double cx = (box.getMinX() + box.getMaxX() + 1) / 2.0;
 		double cz = (box.getMinZ() + box.getMaxZ() + 1) / 2.0;
 		double span = Math.max(box.getMaxX() - box.getMinX() + 1, box.getMaxZ() - box.getMinZ() + 1);
-		double distance = span * distanceFactor + 10.0;
+		double distance = span * distanceFactor + 8.0;
 		double angle = Math.toRadians(angleDeg);
 		double eyeX = cx + Math.cos(angle) * distance;
 		double eyeZ = cz + Math.sin(angle) * distance;
