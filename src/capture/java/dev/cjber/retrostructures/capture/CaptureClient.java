@@ -63,6 +63,8 @@ public final class CaptureClient implements ClientModInitializer {
 	private static boolean worldRequested;
 	private static boolean taskDone;
 	private static volatile String taskError;
+	private static volatile boolean stepDone;
+	private static volatile int stepTick;
 	private static int state;
 	private static int ticks;
 	private static int stage;
@@ -212,20 +214,26 @@ public final class CaptureClient implements ClientModInitializer {
 			client.getTutorialManager().setStep(TutorialStep.NONE);
 			client.getToastManager().clear();
 			client.inGameHud.getChatHud().clear(false);
+			stepDone = false;
 			server.execute(() -> {
 				runServerCommand(server, "time set 12100");
 				runServerCommand(server, "weather clear");
 				runServerCommand(server, look(chatView));
+				stepTick = server.getTicks();
+				stepDone = true;
 			});
 			stage = 1;
 			ticks = 0;
-		} else if (stage == 1 && ticks >= 80 && viewReady(client, chatView)) {
+		} else if (stage == 1 && ticks >= 40 && stepDone && server.getTicks() >= stepTick + 2 && viewReady(client, chatView)) {
 			client.inGameHud.getChatHud().clear(false);
 			client.getToastManager().clear();
+			stepDone = false;
 			server.execute(() -> {
 				ServerPlayerEntity player = firstPlayer(server);
 				if (player == null) {
 					LOGGER.error("No capture player");
+					stepTick = server.getTicks();
+					stepDone = true;
 					return;
 				}
 				ServerWorld world = server.getOverworld();
@@ -238,10 +246,12 @@ public final class CaptureClient implements ClientModInitializer {
 				server.getCommandManager().executeWithPrefix(source, "retrostructures run minecraft:village_plains 0");
 				server.getCommandManager().executeWithPrefix(source, "retrostructures run minecraft:village_plains 0");
 				server.getCommandManager().executeWithPrefix(source, "retrostructures status");
+				stepTick = server.getTicks();
+				stepDone = true;
 			});
 			stage = 2;
 			ticks = 0;
-		} else if (stage == 2 && ticks >= 25) {
+		} else if (stage == 2 && ticks >= 15 && stepDone && server.getTicks() >= stepTick + 3) {
 			beginScreenshot(client, "command-feedback.png");
 			stage = 3;
 			ticks = 0;
@@ -258,14 +268,17 @@ public final class CaptureClient implements ClientModInitializer {
 		}
 		if (stage == 0) {
 			client.options.hudHidden = true;
+			stepDone = false;
 			server.execute(() -> {
 				runServerCommand(server, "time set " + leadTime);
 				runServerCommand(server, "weather clear");
 				runServerCommand(server, look(leadView));
+				stepTick = server.getTicks();
+				stepDone = true;
 			});
 			stage = 1;
 			ticks = 0;
-		} else if (stage == 1 && ticks >= 80 && viewReady(client, leadView)) {
+		} else if (stage == 1 && ticks >= 60 && stepDone && server.getTicks() >= stepTick + 3 && viewReady(client, leadView)) {
 			beginScreenshot(client, "retrostructures.png");
 			stage = 2;
 			ticks = 0;
@@ -285,28 +298,36 @@ public final class CaptureClient implements ClientModInitializer {
 			client.getTutorialManager().setStep(TutorialStep.NONE);
 			client.getToastManager().clear();
 			client.inGameHud.getChatHud().clear(false);
+			stepDone = false;
 			server.execute(() -> {
 				runServerCommand(server, "time set 6000");
 				runServerCommand(server, "weather clear");
 				runServerCommand(server, look(listView));
+				stepTick = server.getTicks();
+				stepDone = true;
 			});
 			stage = 1;
 			ticks = 0;
-		} else if (stage == 1 && ticks >= 80 && viewReady(client, listView)) {
+		} else if (stage == 1 && ticks >= 40 && stepDone && server.getTicks() >= stepTick + 2 && viewReady(client, listView)) {
 			client.inGameHud.getChatHud().clear(false);
 			client.getToastManager().clear();
+			stepDone = false;
 			server.execute(() -> {
 				ServerPlayerEntity player = firstPlayer(server);
 				if (player == null) {
 					LOGGER.error("No capture player");
+					stepTick = server.getTicks();
+					stepDone = true;
 					return;
 				}
 				ServerCommandSource source = player.getCommandSource().withLevel(4).withPosition(new Vec3d(center.getX() + 0.5, center.getY(), center.getZ() + 0.5));
 				server.getCommandManager().executeWithPrefix(source, "retrostructures list");
+				stepTick = server.getTicks();
+				stepDone = true;
 			});
 			stage = 2;
 			ticks = 0;
-		} else if (stage == 2 && ticks >= 25) {
+		} else if (stage == 2 && ticks >= 15 && stepDone && server.getTicks() >= stepTick + 3) {
 			beginScreenshot(client, "structure-list.png");
 			stage = 3;
 			ticks = 0;
