@@ -352,9 +352,21 @@ public final class CaptureClient implements ClientModInitializer {
 						if (!placement.shouldGenerate(calculator, dx, dz)) {
 							continue;
 						}
+						int x = dx * 16 + 8;
+						int z = dz * 16 + 8;
+						int height = generator.getHeight(x, z, Heightmap.Type.WORLD_SURFACE_WG, world, noiseConfig);
+						if (height <= generator.getSeaLevel() + 1) {
+							break;
+						}
+						String biome = generator.getBiomeSource()
+								.getBiome(x >> 2, height >> 2, z >> 2, noiseConfig.getMultiNoiseSampler())
+								.getKey().map(key -> key.getValue().getPath()).orElse("");
+						if (!biome.equals("plains") && !biome.equals("meadow")) {
+							break;
+						}
 						int relief = relief(world, generator, noiseConfig, dx, dz);
 						if (relief < Integer.MAX_VALUE) {
-							candidates.add(new Candidate(new ChunkPos(dx, dz), relief));
+							candidates.add(new Candidate(new ChunkPos(dx, dz), relief + (biome.equals("plains") ? 0 : 1000)));
 						}
 						break;
 					}
@@ -369,7 +381,7 @@ public final class CaptureClient implements ClientModInitializer {
 		if (structure == null) {
 			throw new IllegalStateException("Village structure is not registered");
 		}
-		for (Candidate candidate : candidates.subList(0, Math.min(candidates.size(), 40))) {
+		for (Candidate candidate : candidates.subList(0, Math.min(candidates.size(), 20))) {
 			ChunkPos pos = candidate.pos();
 			loadChunk(world, pos.x, pos.z);
 			StructureStart start = structure.createStructureStart(
@@ -386,25 +398,22 @@ public final class CaptureClient implements ClientModInitializer {
 			if (start == null || !start.hasChildren()) {
 				continue;
 			}
-			int x = pos.getStartX() + 8;
-			int z = pos.getStartZ() + 8;
-			int centerGround = groundY(world, x, z);
-			var biomeKey = world.getBiome(new BlockPos(x, centerGround, z)).getKey();
-			String biome = biomeKey.map(key -> key.getValue().getPath()).orElse("");
-			if (!biome.equals("plains")) {
-				continue;
-			}
 			BlockBox box = start.getBoundingBox();
 			if (box.getMaxX() - box.getMinX() < 20 || box.getMaxZ() - box.getMinZ() < 20) {
 				continue;
 			}
 			ChunkPos minChunk = new ChunkPos(box.getMinX() >> 4, box.getMinZ() >> 4);
 			ChunkPos maxChunk = new ChunkPos(box.getMaxX() >> 4, box.getMaxZ() >> 4);
-			for (int cx = minChunk.x - 3; cx <= maxChunk.x + 3; cx++) {
-				for (int cz = minChunk.z - 3; cz <= maxChunk.z + 3; cz++) {
+			for (int cx = minChunk.x - 2; cx <= maxChunk.x + 2; cx++) {
+				for (int cz = minChunk.z - 2; cz <= maxChunk.z + 2; cz++) {
 					loadChunk(world, cx, cz);
 				}
 			}
+			int x = pos.getStartX() + 8;
+			int z = pos.getStartZ() + 8;
+			int centerGround = groundY(world, x, z);
+			var biomeKey = world.getBiome(new BlockPos(x, centerGround, z)).getKey();
+			String biome = biomeKey.map(key -> key.getValue().getPath()).orElse("");
 			int minGround = Integer.MAX_VALUE;
 			int maxGround = Integer.MIN_VALUE;
 			for (int gx = box.getMinX(); gx <= box.getMaxX(); gx += 8) {
@@ -414,15 +423,18 @@ public final class CaptureClient implements ClientModInitializer {
 					maxGround = Math.max(maxGround, ground);
 				}
 			}
-			if (maxGround - minGround > 14 || flooded(world, box, generator, noiseConfig)) {
+			int groundRange = maxGround - minGround;
+			boolean isFlooded = flooded(world, box, generator, noiseConfig);
+			LOGGER.info("Candidate chunk {}, {} in {}, relief {}, ground {} to {} ({}), box {} to {}, flooded {}",
+					pos.x, pos.z, biome, candidate.relief(), minGround, maxGround, groundRange,
+					box.getMinY(), box.getMaxY(), isFlooded);
+			if (!biome.equals("plains") || groundRange > 20 || isFlooded) {
 				continue;
 			}
 			loadArea(world, box.getMinX() - 100, box.getMinZ() - 100, box.getMaxX() + 100, box.getMaxZ() + 100);
 			chunkX = pos.x;
 			chunkZ = pos.z;
 			center = new BlockPos(x, centerGround, z);
-			LOGGER.info("Chose village at chunk {}, {} in {}, relief {}, ground {} to {}, box {} to {}",
-					chunkX, chunkZ, biome, candidate.relief(), minGround, maxGround, box.getMinY(), box.getMaxY());
 			leadView = makeView(world, box, centerGround, 150.0, 0.52, 12.0, 5.0);
 			chatView = makeView(world, box, centerGround, 30.0, 0.50, 9.0, 4.0);
 			listView = makeView(world, box, centerGround, -45.0, 0.52, 11.0, 5.0);
