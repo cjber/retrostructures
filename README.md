@@ -7,7 +7,11 @@ Retrostructures places dungeons, villages, temples, outposts and other registere
 
 ![A plains village placed retroactively into an existing flat world](docs/screenshots/retrostructures.png)
 
+A plains village placed into chunks that were already generated.
+
 ![The Retrostructures command result in the chat log](docs/screenshots/command-feedback.png)
+
+The command reports what was placed and skipped.
 
 ## Install
 
