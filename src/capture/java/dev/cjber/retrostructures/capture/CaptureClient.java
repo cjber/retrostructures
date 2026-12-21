@@ -414,7 +414,7 @@ public final class CaptureClient implements ClientModInitializer {
 			int groundRange = maxGround - minGround;
 			LOGGER.info("Candidate chunk {}, {} score {}, ground range {}, box {} to {}",
 					pos.x, pos.z, candidate.relief(), groundRange, box.getMinY(), box.getMaxY());
-			if (groundRange > 14) {
+			if (groundRange > 35) {
 				continue;
 			}
 			ChunkPos minChunk = new ChunkPos(box.getMinX() >> 4, box.getMinZ() >> 4);
