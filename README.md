@@ -1,13 +1,21 @@
 # Retrostructures
 
-Retrostructures places dungeons, structures and loot from mods and datapacks into chunks that were already generated in Minecraft 1.20.1. It is for Fabric players who add a structure mod to an existing world and want its structures to appear nearby instead of only in newly explored land.
+Retrostructures places dungeons, villages, temples, outposts and other registered structures and their loot from vanilla, mods and datapacks into chunks that were already generated in Minecraft 1.20.1. It is for Fabric players who want structures from installed mods or datapacks to appear in an existing world near them.
 
 [![CI](https://github.com/cjber/retrostructures/actions/workflows/ci.yml/badge.svg)](https://github.com/cjber/retrostructures/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/cjber/retrostructures)](https://github.com/cjber/retrostructures/releases)
 
-![A plains village placed retroactively into an existing flat world](docs/screenshots/retrostructures.png)
+![A plains village placed into already generated terrain by the run command](docs/screenshots/retrostructures.png)
 
-![The Retrostructures command result in the chat log](docs/screenshots/command-feedback.png)
+The village sits in terrain that was already generated before the command ran.
+
+![The run, duplicate check and status output in chat over the placed village](docs/screenshots/command-feedback.png)
+
+The run command reports the placed structure and chunk. A second run skips it, and status counts the saved placement.
+
+![The placeable structure list in chat](docs/screenshots/structure-list.png)
+
+The list command names the structure IDs that can be placed in this dimension.
 
 ## Install
 
@@ -38,7 +46,7 @@ Requires Minecraft 1.20.1, Fabric Loader 0.20.1 or newer, and Fabric API. Downlo
 
 ## How it works
 
-Retrostructures uses the game's structure and structure set registries, so structures from any mod data pack, such as Apotheosis dungeons, are found by ID without a hardcoded list. For each chunk in the radius where a structure set starts, it reads the set's placement rules, biome check, random variant choice and structure pieces, writes the start into the existing chunk, adds structure references and places blocks, block entities and loot. A saved record of completed placements plus the chunk's own structure start prevents duplicate placement on later runs.
+Retrostructures uses the game's structure and structure set registries, so vanilla structures and structures from any mod or data pack, such as Apotheosis dungeons, are found by ID without a hardcoded list. For each chunk in the radius where a structure set starts, it reads the set's placement rules, biome check, random variant choice and structure pieces, writes the start into the existing chunk, adds structure references and places blocks, block entities and loot. A saved record of completed placements plus the chunk's own structure start prevents duplicate placement on later runs.
 
 ## Limits
 
@@ -49,7 +57,7 @@ Retrostructures uses the game's structure and structure set registries, so struc
 
 ## Development
 
-See [AGENTS.md](AGENTS.md) for build, test and release commands. Development docs cover the Fabric setup in [docs/curseforge.md](docs/curseforge.md), and the Minecraft mod is built from the [Fabric example template](https://fabricmc.net/develop/template/).
+See [AGENTS.md](AGENTS.md) for build, test and release commands. The store listing copy is in [docs/store.json](docs/store.json) and [docs/curseforge.md](docs/curseforge.md), and the Minecraft mod is built from the [Fabric example template](https://fabricmc.net/develop/template/).
 
 ## Contributing and security
 

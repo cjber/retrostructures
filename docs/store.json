@@ -1,0 +1,47 @@
+{
+  "name": "Retrostructures",
+  "summary": "Places registered structures and their loot from vanilla, mods and datapacks into chunks that were already generated.",
+  "categories": [
+    "worldgen",
+    "utility",
+    "adventure"
+  ],
+  "game_versions": [
+    "1.20.1"
+  ],
+  "loaders": [
+    "fabric"
+  ],
+  "license": "MIT",
+  "client_side": "optional",
+  "server_side": "required",
+  "dependencies": {
+    "required": [
+      "fabric-api"
+    ]
+  },
+  "source_url": "https://github.com/cjber/retrostructures",
+  "issues_url": "https://github.com/cjber/retrostructures/issues",
+  "curseforge_project_id": 1879306,
+  "icon": "media/icon-400.png",
+  "gallery": [
+    {
+      "file": "docs/screenshots/retrostructures.png",
+      "title": "Structures in existing chunks",
+      "description": "A plains village placed into already generated terrain with the run command.",
+      "featured": true
+    },
+    {
+      "file": "docs/screenshots/command-feedback.png",
+      "title": "Run and status",
+      "description": "The run command reports the placed structure and chunk, and a second run leaves it alone.",
+      "featured": false
+    },
+    {
+      "file": "docs/screenshots/structure-list.png",
+      "title": "Placeable structures",
+      "description": "The list command shows the structure IDs that can be placed in the current dimension.",
+      "featured": false
+    }
+  ]
+}
